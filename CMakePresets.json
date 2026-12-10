@@ -102,6 +102,16 @@
       }
     },
     {
+      "name": "gcc-min",
+      "displayName": "GCC minimum supported version",
+      "inherits": [
+        "gcc-release"
+      ],
+      "cacheVariables": {
+        "CMAKE_CXX_COMPILER": "g++-13"
+      }
+    },
+    {
       "name": "macos-base",
       "hidden": true,
       "generator": "Unix Makefiles",
