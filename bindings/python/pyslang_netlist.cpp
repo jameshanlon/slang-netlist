@@ -137,7 +137,7 @@ NB_MODULE(pyslang_netlist, m) {
                 .parallel = parallel,
                 .numThreads = numThreads,
                 .blackBoxes = std::move(blackBoxes)};
-            self.build(compilation, analysisManager.manager, opts);
+            self.build(compilation, *analysisManager.manager, opts);
           },
           nb::arg("compilation"), nb::arg("analysis_manager"),
           nb::arg("parallel") = true, nb::arg("num_threads") = 0,
