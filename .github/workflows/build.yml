@@ -42,7 +42,7 @@ jobs:
         MAX_RETRIES=3
         for i in $(seq 1 $MAX_RETRIES); do
           sudo apt-get update && \
-          sudo apt-get install -y valgrind g++-13 clang-21 clang-tidy-21 ccache && break || \
+          sudo apt-get install -y valgrind g++-13 clang clang-tidy ccache && break || \
           if [ $i -lt $MAX_RETRIES ]; then echo "Retry $i..."; sleep 5; else exit 1; fi
         done
 

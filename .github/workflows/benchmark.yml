@@ -22,7 +22,7 @@ jobs:
     - name: Install dependencies
       run: |
         sudo apt-get update
-        sudo apt-get install -y clang-21 ccache
+        sudo apt-get install -y clang ccache
         pip install pyyaml tabulate
 
     - name: ccache cache
