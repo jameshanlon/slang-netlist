@@ -262,6 +262,18 @@ void BitSliceList::pushLsp(const Expression &expr, EvalContext &evalCtx,
     return;
   }
   auto *path = alloc.emplace<ValuePath>(expr, evalCtx);
+
+  // A select with a non-constant index stops the static prefix short of the
+  // expression, so the LSP is wider than the bits being read and the
+  // selector is itself a dependency. Mapping the expression's bits onto the
+  // LSP would pin them to its low bits and drop the selector; an opaque
+  // slice is read through the select visitor, which reads both the selector
+  // and the whole LSP.
+  if (!path->isFullyStatic()) {
+    pushOpaque(expr);
+    return;
+  }
+
   auto lo = width();
 
   // Split the LSP at any cut hints that fall inside its bounds. Each

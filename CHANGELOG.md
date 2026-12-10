@@ -44,6 +44,14 @@ Python bindings:
   on `NetlistGraph.build`.
 
 Bug fixes:
+* Read a select with a non-constant index through its selector and its whole
+  static prefix when assignments are resolved bit by bit. The bit-aligned
+  path mapped the select onto the low bits of its prefix and never read the
+  selector: `assign y = r[sel]` depended on `r[0]` alone and not on `sel`,
+  and `q[i*8 +: 8] <= d` drove only `q[7:0]`. Such reads now go through the
+  select visitor, and such writes fall back to the whole-expression walk, as
+  `--no-resolve-assign-bits` already did. Port connections such as
+  `.i(r[sel])` are covered by the same change.
 * Give each half of a split driver interval its own driver list, so a write
   that lands inside an already-driven range no longer makes the two
   remainders share one list. A later write overlapping just one half then

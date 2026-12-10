@@ -301,6 +301,20 @@ void DataFlowAnalysis::handle(ast::AssignmentExpression const &expr) {
     return;
   }
 
+  // A write through a non-constant select leaves an opaque LHS slice, which
+  // the segment walk has no way to drive. The legacy walk drives the
+  // select's whole static prefix and reads its selector.
+  auto isOpaque = [](BitSliceSource const &src) {
+    return src.kind == BitSliceSource::Kind::Opaque;
+  };
+  if (std::any_of(lhsList.begin(), lhsList.end(), [&](BitSlice const &slice) {
+        return std::any_of(slice.sources.begin(), slice.sources.end(),
+                           isOpaque);
+      })) {
+    handleAssignmentLegacy(expr);
+    return;
+  }
+
   auto *savedNode = getState().node;
   auto *savedCondition = getState().condition;
   isBlocking = expr.isBlocking();

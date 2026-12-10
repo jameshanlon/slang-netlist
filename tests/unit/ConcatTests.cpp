@@ -1012,3 +1012,79 @@ endmodule
   CHECK_FALSE(test.pathExists("m.a", "m.g"));
   CHECK_FALSE(test.pathExists("m.e", "m.c"));
 }
+
+// A select with a non-constant index has a static prefix wider than the bits
+// it reads, and its selector is a dependency in its own right. Each case
+// drives the upper bits of the selected vector separately, so mapping the
+// select onto the low bits of its prefix loses the `hi` path.
+TEST_CASE("Concat: variable-index read depends on selector and whole prefix",
+          "[Concat]") {
+  auto const *tree = R"(
+module m(input logic hi, input logic [2:0] lo, input logic [1:0] sel,
+         output logic y);
+  logic [3:0] r;
+  assign r[3] = hi;
+  assign r[2:0] = lo;
+  assign y = r[sel];
+endmodule
+)";
+  NetlistTest test(tree, BuilderOptions{.resolveAssignBits = true});
+  CHECK(test.pathExists("m.sel", "m.y"));
+  CHECK(test.pathExists("m.hi", "m.y"));
+  CHECK(test.pathExists("m.lo", "m.y"));
+}
+
+TEST_CASE("Concat: variable-index read inside a concat", "[Concat]") {
+  auto const *tree = R"(
+module m(input logic a, hi, input logic [2:0] lo, input logic [1:0] sel,
+         output logic [1:0] y, output logic z);
+  logic [3:0] r;
+  assign r[3] = hi;
+  assign r[2:0] = lo;
+  assign y = {a, r[sel]};
+  assign z = y[1];
+endmodule
+)";
+  NetlistTest test(tree, BuilderOptions{.resolveAssignBits = true});
+  CHECK(test.pathExists("m.sel", "m.y"));
+  CHECK(test.pathExists("m.hi", "m.y"));
+  // The constant-select operand still aligns per bit.
+  CHECK(test.pathExists("m.a", "m.z"));
+  CHECK_FALSE(test.pathExists("m.sel", "m.z"));
+  CHECK_FALSE(test.pathExists("m.hi", "m.z"));
+}
+
+TEST_CASE("Concat: indexed part-select write drives the whole prefix",
+          "[Concat]") {
+  auto const *tree = R"(
+module m(input logic clk, input logic [1:0] beat, input logic [7:0] d,
+         output logic [7:0] top);
+  logic [31:0] q;
+  always_ff @(posedge clk) q[beat*8 +: 8] <= d;
+  assign top = q[31:24];
+endmodule
+)";
+  NetlistTest test(tree, BuilderOptions{.resolveAssignBits = true});
+  CHECK(test.pathExists("m.d", "m.top"));
+  CHECK(test.pathExists("m.beat", "m.top"));
+}
+
+TEST_CASE("Concat: variable-index port connection reads its selector",
+          "[Concat]") {
+  auto const *tree = R"(
+module sub(input logic i, output logic o);
+  assign o = i;
+endmodule
+
+module m(input logic hi, input logic [2:0] lo, input logic [1:0] sel,
+         output logic y);
+  logic [3:0] r;
+  assign r[3] = hi;
+  assign r[2:0] = lo;
+  sub u(.i(r[sel]), .o(y));
+endmodule
+)";
+  NetlistTest test(tree, BuilderOptions{.resolveAssignBits = true});
+  CHECK(test.pathExists("m.sel", "m.y"));
+  CHECK(test.pathExists("m.hi", "m.y"));
+}
