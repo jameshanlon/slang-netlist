@@ -52,6 +52,12 @@ Bug fixes:
   select visitor, and such writes fall back to the whole-expression walk, as
   `--no-resolve-assign-bits` already did. Port connections such as
   `.i(r[sel])` are covered by the same change.
+* Keep the earlier definitions of a vector when a procedural block writes it
+  through a non-constant select. Such a write may leave any bit of its
+  static prefix untouched, but it replaced the whole prefix, so after
+  `q = e; q[i*8 +: 8] = d;` a read of `q` no longer depended on `e`. The
+  write is now merged with the definitions before it, for blocking and
+  non-blocking assignments alike.
 * Give each half of a split driver interval its own driver list, so a write
   that lands inside an already-driven range no longer makes the two
   remainders share one list. A later write overlapping just one half then

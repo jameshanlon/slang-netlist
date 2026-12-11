@@ -1088,3 +1088,60 @@ endmodule
   CHECK(test.pathExists("m.sel", "m.y"));
   CHECK(test.pathExists("m.hi", "m.y"));
 }
+
+// A write through a non-constant select may land on any part of its static
+// prefix, so it adds a definition without removing the ones before it. A
+// later whole-vector write still replaces it.
+TEST_CASE("Concat: indexed part-select write keeps earlier definitions",
+          "[Concat]") {
+  auto const *tree = R"(
+module m(input logic [1:0] beat, input logic [7:0] d, f,
+         input logic [31:0] e, output logic [7:0] top, bot);
+  logic [31:0] q, p;
+  always_comb begin
+    q = e;
+    q[beat*8 +: 8] = d;
+  end
+  always_comb begin
+    p[beat*8 +: 8] = f;
+    p = e;
+  end
+  assign top = q[31:24];
+  assign bot = p[31:24];
+endmodule
+)";
+  for (bool resolveAssignBits : {true, false}) {
+    CAPTURE(resolveAssignBits);
+    NetlistTest test(tree,
+                     BuilderOptions{.resolveAssignBits = resolveAssignBits});
+    CHECK(test.pathExists("m.e", "m.top"));
+    CHECK(test.pathExists("m.d", "m.top"));
+    CHECK(test.pathExists("m.beat", "m.top"));
+    CHECK(test.pathExists("m.e", "m.bot"));
+    CHECK_FALSE(test.pathExists("m.f", "m.bot"));
+  }
+}
+
+TEST_CASE("Concat: non-blocking indexed part-select write keeps earlier "
+          "definitions",
+          "[Concat]") {
+  auto const *tree = R"(
+module m(input logic clk, input logic [1:0] beat, input logic [7:0] d,
+         input logic [31:0] e, output logic [7:0] top);
+  logic [31:0] q;
+  always_ff @(posedge clk) begin
+    q <= e;
+    q[beat*8 +: 8] <= d;
+  end
+  assign top = q[31:24];
+endmodule
+)";
+  for (bool resolveAssignBits : {true, false}) {
+    CAPTURE(resolveAssignBits);
+    NetlistTest test(tree,
+                     BuilderOptions{.resolveAssignBits = resolveAssignBits});
+    CHECK(test.pathExists("m.e", "m.top"));
+    CHECK(test.pathExists("m.d", "m.top"));
+    CHECK(test.pathExists("m.beat", "m.top"));
+  }
+}

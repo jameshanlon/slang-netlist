@@ -25,10 +25,11 @@ auto hasPattern(TConditions const &conditions) -> bool {
 void DataFlowAnalysis::addNonBlockingLvalue(ast::ValueSymbol const &symbol,
                                             ast::Expression const &lsp,
                                             DriverBitRange bounds,
-                                            NetlistNode *node) {
+                                            NetlistNode *node,
+                                            DriverUpdate mode) {
   DEBUG_PRINT("Adding pending non-blocking L-value: {}{}\n", symbol.name,
               toString(bounds));
-  pendingLValues.emplace_back(&symbol, &lsp, bounds, node);
+  pendingLValues.emplace_back(&symbol, &lsp, bounds, node, mode);
 }
 
 void DataFlowAnalysis::processNonBlockingLvalues() {
@@ -37,7 +38,7 @@ void DataFlowAnalysis::processNonBlockingLvalues() {
                 pending.symbol->name, toString(pending.bounds));
     valueTracker.addDrivers(
         getState().valueDrivers, *pending.symbol, pending.bounds,
-        {DriverInfo(pending.node, pending.lsp)}, DriverUpdate::Replace);
+        {DriverInfo(pending.node, pending.lsp)}, pending.mode);
   }
   pendingLValues.clear();
 }
@@ -144,7 +145,7 @@ void DataFlowAnalysis::finalize() { processNonBlockingLvalues(); }
 
 void DataFlowAnalysis::handleLvalue(ast::ValueSymbol const &symbol,
                                     ast::Expression const &lsp,
-                                    DriverBitRange bounds) {
+                                    DriverBitRange bounds, DriverUpdate mode) {
   DEBUG_PRINT("Handle lvalue: {}{}\n", symbol.name, toString(bounds));
 
   // If this is a non-blocking assignment, then the assignment occurs at the
@@ -153,13 +154,12 @@ void DataFlowAnalysis::handleLvalue(ast::ValueSymbol const &symbol,
   // R-value.
 
   if (!isBlocking) {
-    addNonBlockingLvalue(symbol, lsp, bounds, getState().node);
+    addNonBlockingLvalue(symbol, lsp, bounds, getState().node, mode);
     return;
   }
 
   valueTracker.addDrivers(getState().valueDrivers, symbol, bounds,
-                          {DriverInfo(getState().node, &lsp)},
-                          DriverUpdate::Replace);
+                          {DriverInfo(getState().node, &lsp)}, mode);
 }
 
 /// As per DataFlowAnalysis in upstream slang, but with custom handling of
@@ -200,7 +200,12 @@ void DataFlowAnalysis::noteReference(ast::ValuePath const &path) {
   auto const &lsp = *path.lsp;
 
   if (isLValue) {
-    handleLvalue(symbol, lsp, bounds);
+    // A non-constant select writes only part of its static prefix, and
+    // which part is not known, so the bits it misses keep their earlier
+    // definitions.
+    handleLvalue(symbol, lsp, bounds,
+                 path.isFullyStatic() ? DriverUpdate::Replace
+                                      : DriverUpdate::Merge);
   } else {
     handleRvalue(symbol, lsp, bounds);
   }
@@ -303,7 +308,8 @@ void DataFlowAnalysis::handle(ast::AssignmentExpression const &expr) {
 
   // A write through a non-constant select leaves an opaque LHS slice, which
   // the segment walk has no way to drive. The legacy walk drives the
-  // select's whole static prefix and reads its selector.
+  // select's whole static prefix, keeping its earlier definitions, and reads
+  // its selector.
   auto isOpaque = [](BitSliceSource const &src) {
     return src.kind == BitSliceSource::Kind::Opaque;
   };
