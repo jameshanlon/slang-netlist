@@ -2,7 +2,6 @@
 
 #include "DriverMap.hpp"
 #include "IntervalMapUtils.hpp"
-#include "PendingRValue.hpp"
 #include "ValueTracker.hpp"
 
 #include "netlist/Debug.hpp"
@@ -42,15 +41,18 @@ struct AnalysisState {
   auto operator=(AnalysisState &&other) -> AnalysisState & = default;
 };
 
+/// An L-value from a non-blocking assignment, applied to the block's
+/// definitions once the whole block has been visited.
 struct PendingLvalue {
   not_null<const ast::ValueSymbol *> symbol;
   const ast::Expression *lsp;
   DriverBitRange bounds;
   NetlistNode *node{nullptr};
+  DriverUpdate mode{DriverUpdate::Replace};
 
   PendingLvalue(const ast::ValueSymbol *symbol, const ast::Expression *lsp,
-                DriverBitRange bounds, NetlistNode *node)
-      : symbol(symbol), lsp(lsp), bounds(bounds), node(node) {}
+                DriverBitRange bounds, NetlistNode *node, DriverUpdate mode)
+      : symbol(symbol), lsp(lsp), bounds(bounds), node(node), mode(mode) {}
 };
 
 /// A data flow analysis used as part of the netlist graph construction.
@@ -84,7 +86,7 @@ struct DataFlowAnalysis
 
   // Pending L-values from non-blocking assignments that need to be processed at
   // the end of the procedural block.
-  std::vector<PendingRvalue> pendingLValues;
+  std::vector<PendingLvalue> pendingLValues;
 
   // Allocator reused across every handleRvalue() invocation within the DFA.
   BumpAllocator rvalueAllocator;
@@ -119,8 +121,12 @@ struct DataFlowAnalysis
   void handleRvalue(ast::ValueSymbol const &symbol, ast::Expression const &lsp,
                     DriverBitRange bounds);
 
+  /// Record a write to @p bounds of @p symbol. A write that replaces the
+  /// range removes the definitions before it; one that may land anywhere in
+  /// the range, such as through a non-constant select, is merged with them.
   void handleLvalue(ast::ValueSymbol const &symbol, ast::Expression const &lsp,
-                    DriverBitRange bounds);
+                    DriverBitRange bounds,
+                    DriverUpdate mode = DriverUpdate::Replace);
 
   /// As per DataFlowAnalysis in upstream slang, but with custom handling of
   /// L- and R-values.
@@ -234,7 +240,7 @@ struct DataFlowAnalysis
 private:
   void addNonBlockingLvalue(ast::ValueSymbol const &symbol,
                             ast::Expression const &lsp, DriverBitRange bounds,
-                            NetlistNode *node);
+                            NetlistNode *node, DriverUpdate mode);
 
   void processNonBlockingLvalues();
 

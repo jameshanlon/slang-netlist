@@ -414,6 +414,10 @@ void PortConnectionHandler::drivePortSegment(Segment const &seg, bool isOutput,
       // ranges (one per driver), all with direction=InOut, so a
       // segment's LSP sources fan into both input-side and output-side
       // nodes. Matches the legacy behaviour but is bit-imprecise.
+      //
+      // A non-constant select reaches here only as an input actual: slang
+      // requires the selects of an output or inout connection to be
+      // constant.
       ast::ValuePath::visitPaths(
           *src.opaqueExpr, evalCtx, [&](const ast::ValuePath &path) {
             if (path.empty() || !path.lsp) {
