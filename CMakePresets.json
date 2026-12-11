@@ -76,6 +76,16 @@
       }
     },
     {
+      "name": "clang-min",
+      "displayName": "Clang minimum supported version",
+      "inherits": [
+        "clang-release"
+      ],
+      "cacheVariables": {
+        "CMAKE_CXX_COMPILER": "clang++-17"
+      }
+    },
+    {
       "name": "gcc-debug",
       "displayName": "GCC debug",
       "inherits": [

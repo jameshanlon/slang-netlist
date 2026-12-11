@@ -20,6 +20,8 @@ jobs:
             os: ubuntu-26.04
           - preset: clang-sanitize
             os: ubuntu-26.04
+          - preset: clang-min
+            os: ubuntu-26.04
           - preset: gcc-release
             os: ubuntu-26.04
           - preset: gcc-min
@@ -42,7 +44,7 @@ jobs:
         MAX_RETRIES=3
         for i in $(seq 1 $MAX_RETRIES); do
           sudo apt-get update && \
-          sudo apt-get install -y valgrind g++-13 clang clang-tidy ccache && break || \
+          sudo apt-get install -y valgrind g++-13 clang clang-17 clang-tidy ccache && break || \
           if [ $i -lt $MAX_RETRIES ]; then echo "Retry $i..."; sleep 5; else exit 1; fi
         done
 

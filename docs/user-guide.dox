@@ -8,7 +8,7 @@ source.
 Make sure you have the following prerequisites:
 - CMake >= 3.20
 - Python 3
-- C++20 compiler: GCC 13 or later, or Clang
+- C++20 compiler: GCC 13 or later, or Clang 17 or later
 
 Then:
 
