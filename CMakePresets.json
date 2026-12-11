@@ -95,7 +95,7 @@
         "linux-base"
       ],
       "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_BUILD_TYPE": "Release",
         "CMAKE_CXX_COMPILER": "g++",
         "ENABLE_PY_BINDINGS": "On",
         "BUILD_DOCS": "Off"
