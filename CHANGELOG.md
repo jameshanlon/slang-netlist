@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 
 ## [Unreleased]
 
+## [v0.13.0]
+
 Library features:
 * Add an `Operation` netlist node naming the operator applied at a point in
   an expression, together with its result width and signedness. Enabled by
