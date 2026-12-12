@@ -44,73 +44,33 @@ Python bindings:
   on `NetlistGraph.build`.
 
 Bug fixes:
-* Read a select with a non-constant index through its selector and its whole
-  static prefix when assignments are resolved bit by bit. The bit-aligned
-  path mapped the select onto the low bits of its prefix and never read the
-  selector: `assign y = r[sel]` depended on `r[0]` alone and not on `sel`,
-  and `q[i*8 +: 8] <= d` drove only `q[7:0]`. Such reads now go through the
-  select visitor, and such writes fall back to the whole-expression walk, as
-  `--no-resolve-assign-bits` already did. Port connections such as
-  `.i(r[sel])` are covered by the same change.
-* Keep the earlier definitions of a vector when a procedural block writes it
-  through a non-constant select. Such a write may leave any bit of its
-  static prefix untouched, but it replaced the whole prefix, so after
-  `q = e; q[i*8 +: 8] = d;` a read of `q` no longer depended on `e`. The
-  write is now merged with the definitions before it, for blocking and
-  non-blocking assignments alike.
-* Give each half of a split driver interval its own driver list, so a write
-  that lands inside an already-driven range no longer makes the two
-  remainders share one list. A later write overlapping just one half then
-  freed or rewrote the drivers of the other: `r <= 0; r[16] <= a; r[31:16]
-  <= d` read freed memory and crashed, and the same aliasing silently
-  reported the upper half's drivers for the lower one.
-* Escape the characters that delimit fields of a record-shaped DOT label
-  when rendering names into one, so a design using escaped SystemVerilog
-  identifiers renders correctly.
-* Walk a conditional's pattern match before its branches split, so a
-  `matches` condition no longer discards the surrounding flow state. The
-  pattern was visited part-way through the split, where the generic pattern
-  visit rejoined and so emptied both branches: `assign y = v matches P ? a :
-  b` left `y` with no driver at all and dropped both arms, and the statement
-  form lost its control edges along with any definition made earlier in the
-  block.
-* Stop treating a pattern-bearing condition as constant when its subject is.
-  Evaluating such a condition yields the subject rather than the result of
-  the match, so `if (C matches P)` with a constant `C` was folded to a single
-  arm chosen regardless of the pattern.
-* Keep the current node when a conditional's two arms rejoin with the same
-  node, so references appearing after a `?:` in an enclosing expression keep
-  their dependency. Rejoining nulled the node whenever both arms shared it,
-  and every reference read afterwards was dropped without an edge, making the
-  result depend on operand order: `(c ? a : b) & mask` lost `mask`, while
-  `mask & (c ? a : b)` did not.
-* Make the netlist independent of the order in which procedural blocks are
-  processed, so every thread count yields the same graph. Two steps depended
-  on which other blocks had already finished: registering a register's state
-  node as the driver of a bit range cleared that range's driver list,
-  discarding drivers contributed by other blocks writing the same register,
-  and connecting a block's drivers to the node standing for a variable's
-  storage looked that node up while the block creating it might still be
-  running. Parallel builds lost edges non-deterministically as a result, and
-  sequential builds lost them whenever the block co-writing the register came
-  first. A register initialised in an `initial` block and driven by a clocked
-  block is the usual case.
-* Resolve every read through the driver intervals that overlap it, rather than
-  taking a single edge from a state or variable node covering the whole range
-  when one exists. That short-circuit hid the other blocks driving part of the
-  range, so a register written in full by a clocked block and in part by
-  another block left the narrower block with no outgoing edge and nothing
-  downstream depending on it. Reads of a range co-driven through an interface
-  recover their dependencies for the same reason.
-* Acquire both endpoints' edge mutexes together when adding an edge. Two
-  threads adding reciprocal edges between the same pair of nodes could each
-  wait on the lock held by the other and hang the build.
-* Preserve the driven symbol on every dependency edge when one node drives
-  another via more than one symbol; the annotation for all but one symbol was
-  previously overwritten and its driver lost from queries, DOT and JSON output.
-* Preserve parallel edges when loading a netlist from JSON, so a saved and
-  reloaded graph has the same edges and bit ranges as the original. Saved
-  netlists were unaffected and need only be reloaded, not regenerated.
+* Depend on the index of a non-constant select, and on every bit it may
+  address: `assign y = r[sel]` previously depended only on `r[0]`, and
+  `q[i*8 +: 8] <= d` drove only `q[7:0]`.
+* Keep earlier definitions of a vector written through a non-constant select
+  in a procedural block, since such a write may leave any bit untouched.
+* Fix a crash, and drivers reported against the wrong bits, when a write
+  lands inside an already-driven range and a later write overlaps part of it.
+* Escape special characters in DOT labels, so designs using escaped
+  identifiers render correctly.
+* Fix `matches` conditions dropping drivers: `assign y = v matches P ? a : b`
+  left `y` undriven.
+* Stop folding `if (C matches P)` to one arm when `C` is constant, since the
+  outcome still depends on the pattern.
+* Keep dependencies on operands that follow a `?:` in an expression:
+  `(c ? a : b) & mask` previously lost `mask`.
+* Make the netlist independent of the order procedural blocks are processed,
+  so every thread count yields the same graph. Edges were lost when several
+  blocks drove the same register, such as one initialised in an `initial`
+  block and driven by a clocked block.
+* Keep the edges from every block driving part of a register, rather than
+  only the one writing all of it.
+* Fix a deadlock when two threads add reciprocal edges between the same pair
+  of nodes.
+* Preserve the driven symbol on every edge when one node drives another
+  through more than one symbol.
+* Preserve parallel edges when loading a netlist from JSON. Saved netlists
+  need only be reloaded, not regenerated.
 
 ## [v0.12.0]
 
