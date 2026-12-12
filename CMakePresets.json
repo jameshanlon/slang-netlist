@@ -159,6 +159,14 @@
       }
     },
     {
+      "name": "macos-min",
+      "displayName": "macOS minimum supported version",
+      "description": "Builds with the Apple Clang of the selected Xcode, in its own build directory so a minimum-version build does not share artifacts with a default one.",
+      "inherits": [
+        "macos-release"
+      ]
+    },
+    {
       "name": "docs",
       "displayName": "Documentation",
       "hidden": false,

@@ -28,6 +28,9 @@ jobs:
             os: ubuntu-26.04
           - preset: macos-release
             os: macos-latest
+          - preset: macos-min
+            os: macos-15
+            xcode: '16.4'
 
     runs-on: ${{ matrix.os }}
 
@@ -55,7 +58,7 @@ jobs:
     - uses: maxim-lobanov/setup-xcode@v1
       if: runner.os == 'macOS'
       with:
-        xcode-version: 'latest'
+        xcode-version: ${{ matrix.xcode || 'latest' }}
 
     - uses: actions/setup-python@v6
       with:
