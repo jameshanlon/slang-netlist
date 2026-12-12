@@ -164,7 +164,10 @@ source by cloning this repository or downloading a release.
 Prerequisites:
 - CMake >= 3.20
 - Python 3
-- C++20 compiler: GCC 13 or later, or Clang 17 or later
+- C++20 compiler:
+  - GCC 13 or later
+  - Clang 17 or later
+  - Apple Clang 17 or later (Xcode 16.4 or later)
 
 ```sh
 git clone https://github.com/jameshanlon/slang-netlist.git
