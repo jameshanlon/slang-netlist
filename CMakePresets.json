@@ -40,6 +40,7 @@
         "CMAKE_INSTALL_PREFIX": "${sourceDir}/out/install/${presetName}",
         "CMAKE_BUILD_TYPE": "Release",
         "CMAKE_CXX_COMPILER": "clang++",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "On",
         "ENABLE_PY_BINDINGS": "On",
         "BUILD_DOCS": "Off"
       }
@@ -56,7 +57,6 @@
         "CMAKE_BUILD_TYPE": "Release",
         "CMAKE_CXX_COMPILER": "clang++",
         "USE_SANITIZER": "undefined,address,leak",
-        "USE_STATIC_ANALYZER": "clang-tidy",
         "BUILD_DOCS": "Off"
       }
     },

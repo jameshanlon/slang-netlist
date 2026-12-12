@@ -1,0 +1,73 @@
+name: Clang-tidy
+
+on:
+  workflow_dispatch:
+
+env:
+  CPM_SOURCE_CACHE: ${{ github.workspace }}/cpm_modules
+  CMAKE_BUILD_PARALLEL_LEVEL: 4
+
+jobs:
+  # The full sweep over every translation unit, including the checks that are
+  # too noisy to block a merge on. Advisory: findings do not fail it.
+  clang-tidy:
+    runs-on: ubuntu-26.04
+
+    steps:
+
+    - uses: actions/checkout@v3
+
+    - name: Install dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y clang clang-tidy ccache
+
+    - uses: actions/setup-python@v6
+      with:
+        python-version-file: "pyproject.toml"
+
+    # Read-only reuse of what the Build and test workflow populates for this
+    # preset, so the sweep does not rebuild the dependencies from scratch. The
+    # name of that workflow is part of its cache keys.
+    - name: Restore ccache
+      uses: actions/cache/restore@v3
+      with:
+        path: ~/.cache/ccache
+        key: Build and test-ccache-clang-release-${{ github.sha }}
+        restore-keys: |
+            Build and test-ccache-clang-release-
+
+    - name: Restore CPM modules
+      uses: actions/cache/restore@v3
+      with:
+        path: "**/cpm_modules"
+        key: Build and test-cpm-modules-clang-release-${{ hashFiles('CMakeLists.txt', '**/CMakeLists.txt') }}
+        restore-keys: |
+            Build and test-cpm-modules-clang-release-
+
+    - name: Restore CMake dependencies
+      uses: actions/cache/restore@v3
+      with:
+        path: "**/_deps"
+        key: Build and test-cmake-deps-clang-release-${{ hashFiles('CMakeLists.txt', '**/CMakeLists.txt') }}
+        restore-keys: |
+            Build and test-cmake-deps-clang-release-
+
+    - name: Configure CMake
+      run: cmake --preset=clang-release -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+
+    - name: Build
+      run: cmake --build build/clang-release
+
+    - name: Run clang-tidy
+      run: |
+        # The unversioned name is not always installed alongside the tool.
+        RUN_CLANG_TIDY=$(command -v run-clang-tidy \
+          || ls /usr/bin/run-clang-tidy-* 2>/dev/null | sort -V | tail -1)
+        : "${RUN_CLANG_TIDY:?run-clang-tidy not found}"
+        # Anchor the filters at the workspace so that dependency sources and
+        # headers under the build tree are left alone.
+        "$RUN_CLANG_TIDY" -p build/clang-release -quiet \
+          -j "$CMAKE_BUILD_PARALLEL_LEVEL" \
+          -header-filter="^$PWD/(source|include|tools|bindings)/" \
+          "^$PWD/(source|tools|bindings)/"

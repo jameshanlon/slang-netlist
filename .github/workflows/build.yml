@@ -1,6 +1,7 @@
 name: Build and test
 
 on:
+  workflow_dispatch:
   push:
     branches: [ "main" ]
   pull_request:
@@ -9,6 +10,7 @@ on:
 env:
   CTEST_OUTPUT_ON_FAILURE: 1
   CPM_SOURCE_CACHE: ${{ github.workspace }}/cpm_modules
+  CMAKE_BUILD_PARALLEL_LEVEL: 4
 
 jobs:
   build:
@@ -103,3 +105,14 @@ jobs:
     - name: Valgrind unit tests
       if: matrix.preset == 'clang-release'
       run: valgrind build/clang-release/tests/unit/netlist_unittests
+
+    # Only the lines the change touches, and only the checks worth blocking a
+    # merge over. The Clang-tidy workflow runs the full sweep on demand.
+    - name: Clang-tidy on changed lines
+      if: matrix.preset == 'clang-release' && github.event_name == 'pull_request'
+      run: |
+        python scripts/tidy-diff.py \
+          --base ${{ github.event.pull_request.base.sha }} \
+          --build build/clang-release \
+          --checks='-modernize-*,-readability-*,-misc-*' \
+          --warnings-as-errors='*'
