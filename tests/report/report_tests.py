@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -27,7 +28,10 @@ class ReportTests(unittest.TestCase):
             text=True,
         )
         self.assertEqual(result.returncode, 0)
-        self.assertIn("slang-report version", result.stdout)
+        self.assertRegex(
+            result.stdout,
+            rf"^slang-report version {re.escape(os.environ['PROJECT_VERSION'])}\b",
+        )
 
     def test_ast_json(self):
         with tempfile.NamedTemporaryFile(suffix=".json", delete=False) as f:

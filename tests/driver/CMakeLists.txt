@@ -6,4 +6,5 @@ add_test(
 
 set_tests_properties(
   python-driver-tests
-  PROPERTIES ENVIRONMENT "PYTHONPATH=${CMAKE_SOURCE_DIR}/tests/utilities")
+  PROPERTIES ENVIRONMENT
+             "PYTHONPATH=${CMAKE_SOURCE_DIR}/tests/utilities;PROJECT_VERSION=${PROJECT_VERSION}")

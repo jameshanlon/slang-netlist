@@ -4,6 +4,7 @@
 #include "report/ReportPorts.hpp"
 #include "report/ReportVariables.hpp"
 
+#include "common/Version.hpp"
 #include "common/Wildcard.hpp"
 #include "netlist/VisitAll.hpp"
 
@@ -16,7 +17,6 @@
 #include "slang/text/Json.h"
 #include "slang/util/OS.h"
 #include "slang/util/Util.h"
-#include "slang/util/VersionInfo.h"
 
 #include "fmt/format.h"
 
@@ -149,9 +149,7 @@ auto main(int argc, char **argv) -> int {
   }
 
   if (showVersion == true) {
-    printf("slang-report version %d.%d.%d+%s\n", VersionInfo::getMajor(),
-           VersionInfo::getMinor(), VersionInfo::getPatch(),
-           std::string(VersionInfo::getHash()).c_str());
+    printf("slang-report version %s\n", slang::netlist::VERSION_STRING);
     return 0;
   }
 

@@ -1,6 +1,7 @@
 #include "slang/driver/Driver.h"
 
 #include "common/Utilities.hpp"
+#include "common/Version.hpp"
 #include "common/Wildcard.hpp"
 #include "netlist/BuilderOptions.hpp"
 #include "netlist/CombLoops.hpp"
@@ -19,7 +20,6 @@
 #include "slang/numeric/ConstantValue.h"
 #include "slang/text/Json.h"
 #include "slang/util/Util.h"
-#include "slang/util/VersionInfo.h"
 
 #include "fmt/color.h"
 #include "fmt/format.h"
@@ -429,9 +429,7 @@ auto main(int argc, char **argv) -> int {
   }
 
   if (showVersion == true) {
-    printf("slang-netlist version %d.%d.%d+%s\n", VersionInfo::getMajor(),
-           VersionInfo::getMinor(), VersionInfo::getPatch(),
-           std::string(VersionInfo::getHash()).c_str());
+    printf("slang-netlist version %s\n", slang::netlist::VERSION_STRING);
     return 0;
   }
 

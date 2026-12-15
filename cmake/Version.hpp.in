@@ -1,0 +1,8 @@
+#pragma once
+
+namespace slang::netlist {
+
+/// Version of slang-netlist, with the source revision appended when known.
+inline constexpr const char *VERSION_STRING = "@SLANG_NETLIST_VERSION_STRING@";
+
+} // namespace slang::netlist

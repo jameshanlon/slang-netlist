@@ -1,6 +1,7 @@
 import contextlib
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -154,7 +155,10 @@ class DriverTests(unittest.TestCase):
         self.assertIn("USAGE:", self.run_tool("--help").stdout)
 
     def test_version(self):
-        self.assertIn("slang-netlist version", self.run_tool("--version").stdout)
+        self.assertRegex(
+            self.run_tool("--version").stdout,
+            rf"^slang-netlist version {re.escape(os.environ['PROJECT_VERSION'])}\b",
+        )
 
     def test_rca_path(self):
         r = self.run_tool(

@@ -89,6 +89,22 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+# Version header for the tools, tagged with the git revision when available.
+set(SLANG_NETLIST_VERSION_STRING "${PROJECT_VERSION}")
+find_package(Git QUIET)
+if(GIT_FOUND)
+  execute_process(
+    COMMAND ${GIT_EXECUTABLE} rev-parse --short HEAD
+    WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
+    OUTPUT_VARIABLE SLANG_NETLIST_GIT_HASH
+    OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+  if(SLANG_NETLIST_GIT_HASH)
+    string(APPEND SLANG_NETLIST_VERSION_STRING "+${SLANG_NETLIST_GIT_HASH}")
+  endif()
+endif()
+configure_file(cmake/Version.hpp.in
+               ${PROJECT_BINARY_DIR}/include/common/Version.hpp)
+
 add_subdirectory(source)
 add_subdirectory(bindings)
 add_subdirectory(tools)
