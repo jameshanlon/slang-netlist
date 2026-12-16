@@ -36,3 +36,7 @@ jobs:
     - name: Use uv to test Python binding build
       run: >
         uv run python -c "import pyslang_netlist; print(pyslang_netlist.__file__)"
+
+    - name: Run the binding tests against the PyPI pyslang
+      run: >
+        uv run python -m unittest discover -s tests/bindings/python -p "test_*.py"

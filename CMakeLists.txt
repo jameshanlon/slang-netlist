@@ -41,14 +41,15 @@ if(USE_SANITIZER)
   set(SLANG_USE_MIMALLOC OFF)
 endif()
 
-# Build slang with pyslang enabled.
+# Build slang with pyslang enabled. Must match the pyslang release that
+# pyproject.toml depends on.
 cpmaddpackage(
   NAME
   slang
   GITHUB_REPOSITORY
   MikePopoloski/slang
   GIT_TAG
-  1130e4d42f799d2915b3253dfa9ff429f8cd3e14
+  v12.2
   OPTIONS
   "SLANG_INCLUDE_PYLIB ${ENABLE_PY_BINDINGS}"
   EXCLUDE_FROM_ALL

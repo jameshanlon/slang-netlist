@@ -180,9 +180,9 @@ cmake --build build -j --target install
 ctest --test-dir build
 ```
 
-When using the Python bindings, it is recommended to use the `pyslang` shared
-object file that is produced and installed as part of the build. Different
-versions of the upstream slang Python bindings may not work.
+The Python bindings can also be installed with `pip install .`, which depends
+on the matching `pyslang` release. A CMake build's `pyslang_netlist` must be
+used with the `pyslang` from that same build.
 
 ## Related Projects
 

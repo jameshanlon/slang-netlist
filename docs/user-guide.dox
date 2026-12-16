@@ -26,11 +26,6 @@ cmake --build build -j --target install
 ctest --test-dir build
 @endcode
 
-When using the Python bindings, it is recommended to use the pyslang shared
-object file that is produced as part of the build. Different versions of
-the upstream slang Python bindings may not work.
-
-
 @section cli-usage CLI usage
 
 There are two command-line tools available. @c slang-netlist exposes the
@@ -285,7 +280,10 @@ slang-report design.sv --ast-json - --scope top.cpu
 
 The @c pyslang_netlist module (enabled with @c -DENABLE_PY_BINDINGS=ON)
 exposes the graph data structures and analysis routines to Python. It
-depends on @c pyslang for the compilation and analysis types.
+depends on @c pyslang for the compilation and analysis types. It can also be
+installed with <tt>pip install .</tt>, which depends on the matching @c pyslang
+release. A CMake build's @c pyslang_netlist must be used with the @c pyslang
+from that same build.
 
 @subsection python-building Building a graph
 
