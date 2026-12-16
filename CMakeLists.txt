@@ -29,7 +29,12 @@ cpmaddpackage("gh:fmtlib/fmt#12.1.0")
 cpmaddpackage("gh:catchorg/Catch2@3.14.0")
 cpmaddpackage("gh:nlohmann/json@3.12.0")
 
-if(ENABLE_PY_BINDINGS)
+# Split-mode nanobind extensions use the stable ABI, which on Windows needs the
+# Python::SABIModule target.
+if(ENABLE_PY_BINDINGS AND WIN32)
+  find_package(Python REQUIRED COMPONENTS Interpreter Development.Module
+                                          Development.SABIModule)
+elseif(ENABLE_PY_BINDINGS)
   find_package(Python REQUIRED COMPONENTS Interpreter Development.Module)
 else()
   find_package(Python REQUIRED COMPONENTS Interpreter)
