@@ -1,0 +1,81 @@
+name: Build Python distributions and publish them to PyPI
+
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+  pull_request:
+    branches: [ "main" ]
+    paths:
+      - pyproject.toml
+      - CMakeLists.txt
+      - cmake/**
+      - bindings/**
+      - .github/workflows/python-dist.yml
+
+jobs:
+  build_sdist:
+    name: Build sdist
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: Build sdist, and a wheel from it to check the sdist is complete
+      run: pipx run build
+    - name: Check metadata
+      run: pipx run twine check dist/*
+    - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+      with:
+        path: dist/*.tar.gz
+        name: artifact-sdist
+
+  build_wheels:
+    name: Build wheels on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest]
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - uses: pypa/cibuildwheel@1828c10ab37f080699c7b81cea34097c684a7074 # v4.2.0
+    - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+      with:
+        path: wheelhouse/*.whl
+        name: artifact-${{ matrix.os }}
+
+  publish_testpypi:
+    name: Publish to TestPyPI
+    if: github.event_name == 'workflow_dispatch'
+    needs: [build_sdist, build_wheels]
+    runs-on: ubuntu-latest
+    environment: testpypi
+    permissions:
+      id-token: write
+    steps:
+    - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+      with:
+        pattern: artifact-*
+        path: dist
+        merge-multiple: true
+    - uses: pypa/gh-action-pypi-publish@dc37677b2e1c63e2034f94d8a5b11f265b73ba33 # v1.14.2
+      with:
+        repository-url: https://test.pypi.org/legacy/
+        skip-existing: true
+
+  publish_pypi:
+    name: Publish to PyPI
+    if: github.event_name == 'release'
+    needs: [build_sdist, build_wheels]
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+    - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+      with:
+        pattern: artifact-*
+        path: dist
+        merge-multiple: true
+    - name: Check the release tag matches the package version
+      run: test -f "dist/pyslang_netlist-${GITHUB_REF_NAME#v}.tar.gz"
+    - uses: pypa/gh-action-pypi-publish@dc37677b2e1c63e2034f94d8a5b11f265b73ba33 # v1.14.2

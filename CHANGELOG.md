@@ -8,6 +8,17 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 
 ## [Unreleased]
 
+Python bindings:
+* The Python package depends on the matching `pyslang` release from PyPI
+  instead of bundling its own copy, and installs only the `pyslang_netlist`
+  extension.
+* Build `cp311-abi3` wheels for Linux, macOS and Windows and publish them to
+  PyPI as `pyslang-netlist` on release. The minimum supported Python version
+  is now 3.11.
+
+Library changes:
+* Pin slang to the v12.2 release.
+
 ## [v0.13.0]
 
 Library features:

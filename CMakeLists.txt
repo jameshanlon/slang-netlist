@@ -29,7 +29,12 @@ cpmaddpackage("gh:fmtlib/fmt#12.1.0")
 cpmaddpackage("gh:catchorg/Catch2@3.14.0")
 cpmaddpackage("gh:nlohmann/json@3.12.0")
 
-if(ENABLE_PY_BINDINGS)
+# Split-mode nanobind extensions use the stable ABI, which on Windows needs the
+# Python::SABIModule target.
+if(ENABLE_PY_BINDINGS AND WIN32)
+  find_package(Python REQUIRED COMPONENTS Interpreter Development.Module
+                                          Development.SABIModule)
+elseif(ENABLE_PY_BINDINGS)
   find_package(Python REQUIRED COMPONENTS Interpreter Development.Module)
 else()
   find_package(Python REQUIRED COMPONENTS Interpreter)
@@ -41,14 +46,15 @@ if(USE_SANITIZER)
   set(SLANG_USE_MIMALLOC OFF)
 endif()
 
-# Build slang with pyslang enabled.
+# Build slang with pyslang enabled. Must match the pyslang release that
+# pyproject.toml depends on.
 cpmaddpackage(
   NAME
   slang
   GITHUB_REPOSITORY
   MikePopoloski/slang
   GIT_TAG
-  6d16e8ceccf29a7742fedd1255789725d49124d8
+  v12.2
   OPTIONS
   "SLANG_INCLUDE_PYLIB ${ENABLE_PY_BINDINGS}"
   EXCLUDE_FROM_ALL
