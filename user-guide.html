@@ -116,8 +116,7 @@ Getting started</h1>
 <div class="line">    -DCMAKE_INSTALL_PREFIX=$PWD/install</div>
 <div class="line">cmake --build build -j --target install</div>
 <div class="line">ctest --test-dir build</div>
-</div><!-- fragment --><p>When using the Python bindings, it is recommended to use the pyslang shared object file that is produced as part of the build. Different versions of the upstream slang Python bindings may not work.</p>
-<h1 class="doxsection"><a class="anchor" id="cli-usage"></a>
+</div><!-- fragment --><h1 class="doxsection"><a class="anchor" id="cli-usage"></a>
 CLI usage</h1>
 <p>There are two command-line tools available. <code>slang-netlist</code> exposes the netlist-graph building and querying functions of the library and answers structural questions about a design (fan-in/fan-out, path queries, combinational loops, register inventory). <code>slang-report</code> is its companion tool: while you are exploring a design with <code>slang-netlist</code> it surfaces the underlying AST-level information that the netlist abstracts away: port declarations, variable / net declarations with type and width, the full driver set for each value symbol, and the elaborated AST itself as JSON. The two tools share the same source-elaboration front end, so a question that turns out to be about source-level data rather than connectivity can be answered without re-compiling. Both tools accept SystemVerilog source files and the standard slang compilation options. Run either with <code>--help</code> for the full option list.</p>
 <h2 class="doxsection"><a class="anchor" id="cli-general"></a>
@@ -203,7 +202,7 @@ drives this signal", without re-compiling. It runs reports against the elaborate
 <div class="line">slang-report design.sv --ast-json - --scope top.cpu</div>
 </div><!-- fragment --><h1 class="doxsection"><a class="anchor" id="python-bindings"></a>
 Python bindings</h1>
-<p>The <code>pyslang_netlist</code> module (enabled with <code>-DENABLE_PY_BINDINGS=ON</code>) exposes the graph data structures and analysis routines to Python. It depends on <code>pyslang</code> for the compilation and analysis types.</p>
+<p>The <code>pyslang_netlist</code> module (enabled with <code>-DENABLE_PY_BINDINGS=ON</code>) exposes the graph data structures and analysis routines to Python. It depends on <code>pyslang</code> for the compilation and analysis types. It can also be installed with <span class="tt">pip install .</span>, which depends on the matching <code>pyslang</code> release. A CMake build's <code>pyslang_netlist</code> must be used with the <code>pyslang</code> from that same build.</p>
 <h2 class="doxsection"><a class="anchor" id="python-building"></a>
 Building a graph</h2>
 <p>The build pipeline has four steps: force lazy AST construction with <code>VisitAll</code>, freeze the compilation, run <code>AnalysisManager</code>, then unfreeze the compilation so <code>NetlistGraph.build</code> can keep elaborating.</p>
