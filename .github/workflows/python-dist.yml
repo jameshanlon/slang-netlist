@@ -77,5 +77,5 @@ jobs:
         path: dist
         merge-multiple: true
     - name: Check the release tag matches the package version
-      run: test -f "dist/slang_netlist-${GITHUB_REF_NAME#v}.tar.gz"
+      run: test -f "dist/pyslang_netlist-${GITHUB_REF_NAME#v}.tar.gz"
     - uses: pypa/gh-action-pypi-publish@dc37677b2e1c63e2034f94d8a5b11f265b73ba33 # v1.14.2

@@ -43,7 +43,7 @@ BUILD_DOCS = "OFF"
 ENABLE_PY_BINDINGS = "ON"
 
 [project]
-name = "slang-netlist"
+name = "pyslang-netlist"
 dynamic = ["version"]
 description = "Python bindings for analysing the source-level static connectivity of a SystemVerilog design"
 readme = "README.md"
