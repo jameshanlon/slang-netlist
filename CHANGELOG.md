@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 
 ## [Unreleased]
 
+## [v0.14.0]
+
 Python bindings:
 * The Python package depends on the matching `pyslang` release from PyPI
   instead of bundling its own copy, and installs only the `pyslang_netlist`
@@ -18,6 +20,10 @@ Python bindings:
 
 Library changes:
 * Pin slang to the v12.2 release.
+
+Bug fixes:
+* Report the project version from `--version` in `slang-netlist` and
+  `slang-report`, instead of slang's version.
 
 ## [v0.13.0]
 
