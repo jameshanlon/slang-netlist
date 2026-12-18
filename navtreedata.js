@@ -29,7 +29,10 @@ var NAVTREE =
     [ "Support and contributions", "index.html#support-contributions", null ],
     [ "License", "index.html#license", null ],
     [ "User guide", "user-guide.html", [
-      [ "Getting started", "user-guide.html#getting-started", null ],
+      [ "Getting started", "user-guide.html#getting-started", [
+        [ "Installing the Python package", "user-guide.html#install-pypi", null ],
+        [ "Building from source", "user-guide.html#install-source", null ]
+      ] ],
       [ "CLI usage", "user-guide.html#cli-usage", [
         [ "General options (slang-netlist)", "user-guide.html#cli-general", null ],
         [ "Query commands", "user-guide.html#cli-queries", null ],

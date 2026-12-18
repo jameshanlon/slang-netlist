@@ -96,7 +96,13 @@ $(function(){initNavTree('user-guide.html','',''); });
 <div class="contents">
 <div class="textblock"><h1 class="doxsection"><a class="anchor" id="getting-started"></a>
 Getting started</h1>
-<p>Currently there are no pre-built binaries, so you will need to build from source.</p>
+<h2 class="doxsection"><a class="anchor" id="install-pypi"></a>
+Installing the Python package</h2>
+<p>The Python bindings are published on PyPI as <a href="https://pypi.org/project/pyslang-netlist/">pyslang-netlist</a>:</p>
+<div class="fragment"><div class="line">pip install pyslang-netlist</div>
+</div><!-- fragment --><p>This installs the <code>pyslang_netlist</code> module along with the matching <code>pyslang</code> release it depends on. Pre-built wheels are available for Linux (x86_64 and aarch64), macOS and Windows, and require Python 3.11 or later. The package contains only the Python module; the <code>slang-netlist</code> and <code>slang-report</code> command-line tools must be built from source. See <a class="el" href="#python-bindings" title="Python bindings">Python bindings</a> for usage.</p>
+<h2 class="doxsection"><a class="anchor" id="install-source"></a>
+Building from source</h2>
 <p>Make sure you have the following prerequisites:</p><ul>
 <li>CMake &gt;= 3.20</li>
 <li>Python 3</li>
@@ -202,7 +208,7 @@ drives this signal", without re-compiling. It runs reports against the elaborate
 <div class="line">slang-report design.sv --ast-json - --scope top.cpu</div>
 </div><!-- fragment --><h1 class="doxsection"><a class="anchor" id="python-bindings"></a>
 Python bindings</h1>
-<p>The <code>pyslang_netlist</code> module (enabled with <code>-DENABLE_PY_BINDINGS=ON</code>) exposes the graph data structures and analysis routines to Python. It depends on <code>pyslang</code> for the compilation and analysis types. It can also be installed with <span class="tt">pip install .</span>, which depends on the matching <code>pyslang</code> release. A CMake build's <code>pyslang_netlist</code> must be used with the <code>pyslang</code> from that same build.</p>
+<p>The <code>pyslang_netlist</code> module (enabled with <code>-DENABLE_PY_BINDINGS=ON</code>) exposes the graph data structures and analysis routines to Python. It depends on <code>pyslang</code> for the compilation and analysis types. It is available from PyPI with <span class="tt">pip install pyslang-netlist</span> (see <a class="el" href="#install-pypi" title="Installing the Python package">Installing the Python package</a>), or can be built from a source checkout with <span class="tt">pip install .</span>; both depend on the matching <code>pyslang</code> release. A CMake build's <code>pyslang_netlist</code> must be used with the <code>pyslang</code> from that same build.</p>
 <h2 class="doxsection"><a class="anchor" id="python-building"></a>
 Building a graph</h2>
 <p>The build pipeline has four steps: force lazy AST construction with <code>VisitAll</code>, freeze the compilation, run <code>AnalysisManager</code>, then unfreeze the compilation so <code>NetlistGraph.build</code> can keep elaborating.</p>

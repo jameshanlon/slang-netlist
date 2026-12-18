@@ -216,6 +216,8 @@ var NAVTREEINDEX3 =
 "user-guide.html#cli-usage":[3,1],
 "user-guide.html#getting-started":[3,0],
 "user-guide.html#glob-syntax":[3,4,3],
+"user-guide.html#install-pypi":[3,0,0],
+"user-guide.html#install-source":[3,0,1],
 "user-guide.html#perf-considerations":[3,3,2],
 "user-guide.html#perf-stats":[3,3,1],
 "user-guide.html#perf-threads":[3,3,0],

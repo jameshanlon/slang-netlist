@@ -17,7 +17,7 @@ var searchData=
   ['slang_3a_3adiag_14',['diag',['../namespaceslang_1_1diag.html',1,'slang']]],
   ['slang_3a_3anetlist_15',['netlist',['../namespaceslang_1_1netlist.html',1,'slang']]],
   ['slang_3a_3areport_16',['report',['../namespaceslang_1_1report.html',1,'slang']]],
-  ['source_17',['source',['../structslang_1_1netlist_1_1NetlistGraph_1_1SensitivitySource.html#a394356cd58581cffacb54743f50c53d4',1,'slang::netlist::NetlistGraph::SensitivitySource']]],
+  ['source_17',['source',['../user-guide.html#install-source',1,'Building from source'],['../structslang_1_1netlist_1_1NetlistGraph_1_1SensitivitySource.html#a394356cd58581cffacb54743f50c53d4',1,'slang::netlist::NetlistGraph::SensitivitySource::source']]],
   ['sourcelocation_18',['sourceLocation',['../structslang_1_1netlist_1_1TextLocation.html#a2f54125cd9897a44996c6a357629a1f1',1,'slang::netlist::TextLocation']]],
   ['sourcenode_19',['sourceNode',['../classslang_1_1netlist_1_1DirectedEdge.html#a509b98febace992453c5ee656cd1d854',1,'slang::netlist::DirectedEdge']]],
   ['started_20',['Getting started',['../user-guide.html#getting-started',1,'']]],

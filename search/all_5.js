@@ -20,5 +20,6 @@ var searchData=
   ['formatbuffer_2ehpp_17',['FormatBuffer.hpp',['../FormatBuffer_8hpp.html',1,'']]],
   ['formattable_18',['formatTable',['../structslang_1_1netlist_1_1Utilities.html#a45887e4f1102477e7ad71f91a18265be',1,'slang::netlist::Utilities']]],
   ['formatversion_19',['formatVersion',['../structslang_1_1netlist_1_1NetlistSerializer.html#a0dd211622679fc44e0885a097df4bb0b',1,'slang::netlist::NetlistSerializer']]],
-  ['front_20',['front',['../classslang_1_1netlist_1_1NetlistPath.html#afe4cbba1a5b504b988abeac90bc6e0ad',1,'slang::netlist::NetlistPath']]]
+  ['from_20source_20',['Building from source',['../user-guide.html#install-source',1,'']]],
+  ['front_21',['front',['../classslang_1_1netlist_1_1NetlistPath.html#afe4cbba1a5b504b988abeac90bc6e0ad',1,'slang::netlist::NetlistPath']]]
 ];

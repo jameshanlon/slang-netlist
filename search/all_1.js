@@ -20,6 +20,7 @@ var searchData=
   ['builderoptions_17',['BuilderOptions',['../structslang_1_1netlist_1_1BuilderOptions.html',1,'slang::netlist']]],
   ['builderoptions_2ehpp_18',['BuilderOptions.hpp',['../BuilderOptions_8hpp.html',1,'']]],
   ['building_20a_20graph_19',['Building a graph',['../user-guide.html#python-building',1,'']]],
-  ['buildprofile_20',['BuildProfile',['../structslang_1_1netlist_1_1BuildProfile.html',1,'slang::netlist']]],
-  ['buildprofile_2ehpp_21',['BuildProfile.hpp',['../BuildProfile_8hpp.html',1,'']]]
+  ['building_20from_20source_20',['Building from source',['../user-guide.html#install-source',1,'']]],
+  ['buildprofile_21',['BuildProfile',['../structslang_1_1netlist_1_1BuildProfile.html',1,'slang::netlist']]],
+  ['buildprofile_2ehpp_22',['BuildProfile.hpp',['../BuildProfile_8hpp.html',1,'']]]
 ];
