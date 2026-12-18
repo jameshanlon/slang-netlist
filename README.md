@@ -157,8 +157,20 @@ assert not path.empty()
 
 ## Installation
 
-Currently there are no pre-built binaries, so you will need to build from
-source by cloning this repository or downloading a release.
+### Python package
+
+The Python bindings are published on PyPI as
+[`pyslang-netlist`](https://pypi.org/project/pyslang-netlist/):
+
+```sh
+pip install pyslang-netlist
+```
+
+This installs the `pyslang_netlist` module along with the matching `pyslang`
+release it depends on. Pre-built wheels are available for Linux (x86_64 and
+aarch64), macOS and Windows, and require Python 3.11 or later. The package
+contains only the Python module; the `slang-netlist` and `slang-report`
+command-line tools must be built from source.
 
 ### Building from source
 
@@ -181,8 +193,9 @@ cmake --build build -j --target install
 ctest --test-dir build
 ```
 
-The Python bindings can also be installed with `pip install .`, which depends
-on the matching `pyslang` release. A CMake build's `pyslang_netlist` must be
+The Python bindings can also be built and installed from a source checkout
+with `pip install .`, which depends on the matching `pyslang` release. A CMake
+build's `pyslang_netlist` must be
 used with the `pyslang` from that same build.
 
 ## Related Projects

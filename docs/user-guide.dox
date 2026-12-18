@@ -2,8 +2,23 @@
 
 @section getting-started Getting started
 
-Currently there are no pre-built binaries, so you will need to build from
-source.
+@subsection install-pypi Installing the Python package
+
+The Python bindings are published on PyPI as
+<a href="https://pypi.org/project/pyslang-netlist/">pyslang-netlist</a>:
+
+@code{.sh}
+pip install pyslang-netlist
+@endcode
+
+This installs the @c pyslang_netlist module along with the matching
+@c pyslang release it depends on. Pre-built wheels are available for Linux
+(x86_64 and aarch64), macOS and Windows, and require Python 3.11 or later.
+The package contains only the Python module; the @c slang-netlist and
+@c slang-report command-line tools must be built from source. See
+@ref python-bindings for usage.
+
+@subsection install-source Building from source
 
 Make sure you have the following prerequisites:
 - CMake >= 3.20
@@ -280,9 +295,11 @@ slang-report design.sv --ast-json - --scope top.cpu
 
 The @c pyslang_netlist module (enabled with @c -DENABLE_PY_BINDINGS=ON)
 exposes the graph data structures and analysis routines to Python. It
-depends on @c pyslang for the compilation and analysis types. It can also be
-installed with <tt>pip install .</tt>, which depends on the matching @c pyslang
-release. A CMake build's @c pyslang_netlist must be used with the @c pyslang
+depends on @c pyslang for the compilation and analysis types. It is
+available from PyPI with <tt>pip install pyslang-netlist</tt> (see
+@ref install-pypi), or can be built from a source checkout with
+<tt>pip install .</tt>; both depend on the matching @c pyslang release. A
+CMake build's @c pyslang_netlist must be used with the @c pyslang
 from that same build.
 
 @subsection python-building Building a graph
