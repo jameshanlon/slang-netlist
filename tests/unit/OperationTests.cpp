@@ -398,13 +398,12 @@ endmodule
   }
 }
 
-TEST_CASE("Expansion exposes a reference the default path loses to an "
-          "assigning conditional arm",
+TEST_CASE("A reference after an assigning conditional arm is recorded either "
+          "way round",
           "[Operation]") {
-  // An assignment in an arm leaves the arms with different current nodes,
-  // and the default path then loses the reference read after the
-  // conditional. Lowering walks the operands itself, so it records it.
-  // Pinned so that closing the gap in the default path shows up here.
+  // An assignment in an arm must not leave its own node current for the rest
+  // of the enclosing expression, so the reference read after the conditional
+  // is recorded whether or not lowering walks the operands.
   auto const &tree = R"(
 module m(input logic c, input logic [7:0] a, input logic [7:0] b,
          input logic [7:0] mask, output logic [7:0] y, output logic [7:0] o);
@@ -417,7 +416,7 @@ module m(input logic c, input logic [7:0] a, input logic [7:0] b,
 endmodule
 )";
   const NetlistTest off(tree);
-  CHECK_FALSE(off.pathExists("m.mask", "m.y"));
+  CHECK(off.pathExists("m.mask", "m.y"));
 
   const NetlistTest on(tree, expandOpts());
   CHECK(on.pathExists("m.mask", "m.y"));
