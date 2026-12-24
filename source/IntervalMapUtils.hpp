@@ -18,32 +18,25 @@ struct IntervalMapUtils {
     TKey end = interval.second;
     TKey current = start;
 
-    for (auto it = second.begin(); it != second.end(); ++it) {
+    // Intervals in the second map are sorted and disjoint, so stop once the
+    // interval is consumed or the remaining ones lie beyond it.
+    for (auto it = second.begin(); it != second.end() && current <= end; ++it) {
       auto rbounds = it.bounds();
 
       if (rbounds.second < current) {
-        // Right interval is before the current interval.
         continue;
       }
 
       if (rbounds.first > end) {
-        // Right interval is after the current interval.
-        continue;
+        break;
       }
 
       if (rbounds.first > current) {
-        // There is a gap before the right interval starts — keep it.
-        result.unionWith(current, std::min(end, rbounds.first - 1), value,
-                         alloc);
+        // Keep the gap before the right interval.
+        result.unionWith(current, rbounds.first - 1, value, alloc);
       }
 
-      // Move current to the end of the right interval.
-      current = std::max(current, rbounds.second + 1);
-
-      if (current > end) {
-        // The whole interval has been consumed.
-        break;
-      }
+      current = rbounds.second + 1;
     }
 
     if (current <= end) {
