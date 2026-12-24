@@ -40,9 +40,8 @@ struct IntervalMapUtils {
       // Move current to the end of the right interval.
       current = std::max(current, rbounds.second + 1);
 
-      if (current >= end) {
-        // If current has reached or exceeded the end of the interval,
-        // break.
+      if (current > end) {
+        // The whole interval has been consumed.
         break;
       }
     }
