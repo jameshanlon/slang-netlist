@@ -18,8 +18,8 @@ struct IntervalMapUtils {
     TKey end = interval.second;
     TKey current = start;
 
-    // Intervals in the second map are sorted and disjoint, so stop once the
-    // interval is consumed or the remaining ones lie beyond it.
+    // Intervals in the second map are sorted by start, so stop once the
+    // interval is consumed or the remaining ones start beyond it.
     for (auto it = second.begin(); it != second.end() && current <= end; ++it) {
       auto rbounds = it.bounds();
 
