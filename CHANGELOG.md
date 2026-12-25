@@ -8,6 +8,16 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 
 ## [Unreleased]
 
+Bug fixes:
+* Record the drivers in the body of a `for` loop that the data flow analysis
+  cannot unroll, such as one over a static loop variable or with a
+  non-constant bound. The body was analysed and then discarded, so
+  `b = 8'd0; for (i = 0; i < 8; i = i + 1) b[i] = ^(g >> i);` reported no
+  path from `g` to `b` and reported the loop's own header assignments as
+  combinational loops. Such a loop is now walked once, and reads of its loop
+  variables are no longer recorded. A loop broken out of with `break` keeps
+  the earlier behaviour.
+
 ## [v0.14.0]
 
 Python bindings:
