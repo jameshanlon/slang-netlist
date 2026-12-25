@@ -130,8 +130,8 @@ auto NetlistBuilder::getDriverPathName(ast::ValueSymbol const &symbol,
 }
 
 auto NetlistBuilder::collectSensitivity(
-    ast::ProceduralBlockSymbol const &symbol) -> SmallVector<SensitivityEntry> {
-  SmallVector<SensitivityEntry> result;
+    ast::ProceduralBlockSymbol const &symbol) -> Sensitivity {
+  Sensitivity result;
 
   if (symbol.procedureKind != ast::ProceduralBlockKind::AlwaysFF &&
       symbol.procedureKind != ast::ProceduralBlockKind::Always) {
@@ -161,12 +161,24 @@ auto NetlistBuilder::collectSensitivity(
       sawCombEvent = true;
       return;
     }
-    // Skip non-symbol event expressions; the State node still captures
-    // the sequential nature.
-    if (ast::ValueExpressionBase::isKind(sec.expr.kind)) {
-      auto const &valExpr = sec.expr.as<ast::ValueExpressionBase>();
-      result.push_back({&valExpr.symbol, &sec.expr, sec.edge});
+
+    result.isSequential = true;
+
+    // Clock the block over the bits the event's longest static prefix
+    // selects, so an element select or member access clocks only its own
+    // part of a vector or structure. An expression that selects no signal,
+    // such as `clk & en`, names no clock to wire up, but still leaves the
+    // block edge-triggered.
+    ast::EvalContext evalCtx(symbol);
+    ast::ValuePath path(sec.expr, evalCtx);
+    auto const *rootSymbol = path.rootSymbol();
+    if (rootSymbol == nullptr || path.lsp == nullptr ||
+        rootSymbol->getType().getSelectableWidth() == 0) {
+      return;
     }
+
+    result.clocks.push_back(
+        {rootSymbol, path.lsp, DriverBitRange(path.lspBounds), sec.edge});
   };
 
   if (timing.kind == ast::TimingControlKind::SignalEvent) {
@@ -338,13 +350,11 @@ void NetlistBuilder::hookupOutputPort(ast::ValueSymbol const &symbol,
   }
 }
 
-void NetlistBuilder::mergeDrivers(
-    ast::EvalContext &evalCtx, ValueTracker const &valueTracker,
-    ValueDrivers const &valueDrivers,
-    std::span<SensitivityEntry const> sensitivity) {
+void NetlistBuilder::mergeDrivers(ast::EvalContext &evalCtx,
+                                  ValueTracker const &valueTracker,
+                                  ValueDrivers const &valueDrivers,
+                                  Sensitivity const &sensitivity) {
   DEBUG_PRINT("Merging procedural drivers\n");
-
-  bool const isSequential = !sensitivity.empty();
 
   valueTracker.visitAll([&](const ast::ValueSymbol *symbol, uint32_t index) {
     DEBUG_PRINT("Symbol {} at index={}\n", symbol->name, index);
@@ -368,7 +378,7 @@ void NetlistBuilder::mergeDrivers(
       auto const &driverList = valueDrivers[index].getDriverList(*it);
       auto const &valueSymbol = symbol->as<ast::ValueSymbol>();
 
-      if (!isSequential) {
+      if (!sensitivity.isSequential) {
 
         // Combinational block, so just add the interval with the driving
         // node(s).
@@ -392,16 +402,11 @@ void NetlistBuilder::mergeDrivers(
         }
 
         // Route each clock through the pending-rvalue resolver so input
-        // ports, internal wires, gated clocks, and clock dividers all
-        // hook up via the same driver-walk used for ordinary r-values.
-        for (auto const &entry : sensitivity) {
-          auto width = entry.signal->getType().getSelectableWidth();
-          if (width == 0) {
-            continue;
-          }
-          DriverBitRange sigBounds{0, static_cast<int32_t>(width - 1)};
-          pendingQueue.enqueue(*entry.signal, *entry.lsp, sigBounds, &stateNode,
-                               entry.edgeKind);
+        // ports, internal wires, named gated clocks, and clock dividers
+        // all hook up via the same driver-walk used for ordinary r-values.
+        for (auto const &entry : sensitivity.clocks) {
+          pendingQueue.enqueue(*entry.signal, *entry.lsp, entry.bounds,
+                               &stateNode, entry.edgeKind);
         }
 
         // The State supersedes the declaration placeholder for this range,
@@ -606,7 +611,7 @@ void NetlistBuilder::handleContinuousAssign(
   auto dfa = std::make_shared<DataFlowAnalysis>(analysisManager, symbol, *this);
   dfa->run(symbol.getAssignment());
   mergeDrivers(dfa->getEvalContext(), dfa->valueTracker,
-               dfa->getState().valueDrivers);
+               dfa->getState().valueDrivers, Sensitivity{});
 }
 
 void NetlistBuilder::handleNetInitializer(ast::NetSymbol const &symbol,
@@ -615,7 +620,7 @@ void NetlistBuilder::handleNetInitializer(ast::NetSymbol const &symbol,
   auto dfa = std::make_shared<DataFlowAnalysis>(analysisManager, symbol, *this);
   dfa->run(assignment);
   mergeDrivers(dfa->getEvalContext(), dfa->valueTracker,
-               dfa->getState().valueDrivers);
+               dfa->getState().valueDrivers, Sensitivity{});
 }
 
 void NetlistBuilder::handle(ast::GenerateBlockSymbol const &symbol) {

@@ -1,4 +1,5 @@
 #include "Test.hpp"
+#include "netlist/CombLoops.hpp"
 
 #include <algorithm>
 #include <set>
@@ -566,5 +567,43 @@ endmodule
     NetlistTest test(tree, parallel, /*parallelRValueThreshold=*/0);
     CHECK(test.findPath("m.init", "m.o").empty());
     CHECK(test.pathExists("m.d", "m.o"));
+  }
+}
+
+TEST_CASE("Issue 156: an edge on a select or expression still clocks a flop",
+          "[Bugs]") {
+  // None of these event expressions is a bare signal reference, but each
+  // block is still a flop, so the rotate through q is not a combinational
+  // loop.
+  auto const &vectorClock = R"(
+module m(input logic [1:0] clks, output logic [3:0] y);
+  logic [3:0] q, nxt;
+  assign nxt = {q[2:0], q[3]};
+  always_ff @(posedge clks[0]) q <= nxt;
+  assign y = q;
+endmodule
+)";
+  auto const &memberClock = R"(
+typedef struct packed { logic clk; logic en; } ctrl_t;
+module m(input ctrl_t s, output logic [3:0] y);
+  logic [3:0] q, nxt;
+  assign nxt = {q[2:0], q[3]};
+  always_ff @(posedge s.clk) q <= nxt;
+  assign y = q;
+endmodule
+)";
+  auto const &gatedClock = R"(
+module m(input logic clk, input logic en, output logic [3:0] y);
+  logic [3:0] q, nxt;
+  assign nxt = {q[2:0], q[3]};
+  always_ff @(posedge (clk & en)) q <= nxt;
+  assign y = q;
+endmodule
+)";
+  for (auto const *tree : {vectorClock, memberClock, gatedClock}) {
+    CAPTURE(tree);
+    const NetlistTest test(tree);
+    CombLoops combLoops(test.graph);
+    CHECK(combLoops.getAllLoops().empty());
   }
 }
