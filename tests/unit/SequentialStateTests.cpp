@@ -1,5 +1,9 @@
 #include "Test.hpp"
 
+#include <set>
+#include <string>
+#include <vector>
+
 TEST_CASE("Assigning to a variable", "[SequentialState]") {
   auto const &tree = (R"(
   module m(input clk, input logic a);
@@ -223,11 +227,10 @@ endmodule
 namespace {
 
 // Edges (driverPath -> State stateName) tagged with @p kind.
-auto countSensitivityEdges(NetlistGraph const &graph,
-                           std::string_view driverPath,
-                           std::string_view stateName, ast::EdgeKind kind)
-    -> size_t {
-  size_t count = 0;
+auto sensitivityEdges(NetlistGraph const &graph, std::string_view driverPath,
+                      std::string_view stateName, ast::EdgeKind kind)
+    -> std::vector<NetlistEdge const *> {
+  std::vector<NetlistEdge const *> result;
   for (auto const &node : graph) {
     auto path = node->getHierarchicalPath();
     if (!path || *path != driverPath) {
@@ -243,11 +246,18 @@ auto countSensitivityEdges(NetlistGraph const &graph,
         continue;
       }
       if (edge->edgeKind == kind) {
-        count++;
+        result.push_back(edge.get());
       }
     }
   }
-  return count;
+  return result;
+}
+
+auto countSensitivityEdges(NetlistGraph const &graph,
+                           std::string_view driverPath,
+                           std::string_view stateName, ast::EdgeKind kind)
+    -> size_t {
+  return sensitivityEdges(graph, driverPath, stateName, kind).size();
 }
 
 } // namespace
@@ -489,4 +499,82 @@ endmodule
   const NetlistTest test(tree);
   CHECK(test.pathExists("m.d", "m.y"));
   CHECK(test.findCombPath("m.d", "m.y").empty());
+}
+
+TEST_CASE("Sensitivity: a clock vector element clocks only its own bit",
+          "[SequentialState][Sensitivity]") {
+  auto const &tree = R"(
+module m(input logic [1:0] clks, input logic a, output logic b);
+  always_ff @(posedge clks[1])
+    b <= a;
+endmodule
+)";
+  const NetlistTest test(tree);
+  auto edges =
+      sensitivityEdges(test.graph, "m.clks", "m.b", ast::EdgeKind::PosEdge);
+  REQUIRE(edges.size() == 1);
+  CHECK(edges[0]->bounds.lower() == 1);
+  CHECK(edges[0]->bounds.upper() == 1);
+}
+
+TEST_CASE("Sensitivity: a struct member clock clocks only its own field",
+          "[SequentialState][Sensitivity]") {
+  auto const &tree = R"(
+typedef struct packed { logic rst; logic clk; } ctrl_t;
+module m(input ctrl_t s, input logic a, output logic b);
+  always_ff @(posedge s.clk)
+    b <= a;
+endmodule
+)";
+  const NetlistTest test(tree);
+  auto edges =
+      sensitivityEdges(test.graph, "m.s", "m.b", ast::EdgeKind::PosEdge);
+  REQUIRE(edges.size() == 1);
+  CHECK(edges[0]->bounds.lower() == 0);
+  CHECK(edges[0]->bounds.upper() == 0);
+}
+
+TEST_CASE("Sensitivity: an edge on an expression is sequential with no clock",
+          "[SequentialState][Sensitivity]") {
+  // The event expression has no signal at its root, so the block is still
+  // a flop but no edge names a clock.
+  auto const &tree = R"(
+module m(input logic clk, input logic en, input logic a, output logic b);
+  always_ff @(posedge (clk & en))
+    b <= a;
+endmodule
+)";
+  const NetlistTest test(tree);
+  NetlistNode *state = nullptr;
+  for (auto const &node : test.graph) {
+    if (node->kind == NodeKind::State) {
+      state = node.get();
+      break;
+    }
+  }
+  REQUIRE(state != nullptr);
+  CHECK(test.graph.getSensitivity(*state).empty());
+}
+
+TEST_CASE("getSensitivity: reports a reset taken from a vector element",
+          "[SequentialState][Sensitivity]") {
+  auto const &tree = R"(
+module m(input logic clk, input logic [1:0] rsts, input logic a,
+         output logic b);
+  always_ff @(posedge clk or negedge rsts[0])
+    if (!rsts[0]) b <= '0;
+    else          b <= a;
+endmodule
+)";
+  const NetlistTest test(tree);
+  auto *aPort = test.graph.lookup("m.a");
+  REQUIRE(aPort != nullptr);
+
+  std::set<std::string> paths;
+  for (auto const &s : test.graph.getSensitivity(*aPort)) {
+    auto path = s.source->getHierarchicalPath();
+    REQUIRE(path.has_value());
+    paths.insert(std::string(*path));
+  }
+  CHECK(paths == std::set<std::string>{"m.clk", "m.rsts"});
 }
