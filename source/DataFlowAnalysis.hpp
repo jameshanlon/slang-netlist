@@ -88,9 +88,9 @@ struct DataFlowAnalysis
   // the end of the procedural block.
   std::vector<PendingLvalue> pendingLValues;
 
-  // The static loop variables of the loops currently being walked without
-  // unrolling. Their values are not tracked, so reads of them are not
-  // recorded as dependencies. Automatic ones are skipped in any case.
+  // The static loop variables of the loop steps currently being visited.
+  // Reads of them are not recorded as dependencies. Automatic ones are
+  // skipped in any case.
   SmallVector<ast::Symbol const *, 2> skippedLoopVars;
 
   // Allocator reused across every handleRvalue() invocation within the DFA.
@@ -259,9 +259,11 @@ private:
   /// its body.
   auto baseHandlesLoop(ast::ForLoopStatement const &stmt) -> bool;
 
-  /// Whether @p symbol is a loop variable of a loop being walked without
-  /// unrolling.
+  /// Whether @p symbol is a loop variable whose reads are being skipped.
   auto isSkippedLoopVar(ast::Symbol const &symbol) const -> bool;
+
+  /// Visit the step expressions of a loop walked without unrolling.
+  void visitSteps(ast::ForLoopStatement const &stmt);
 
   void addNonBlockingLvalue(ast::ValueSymbol const &symbol,
                             ast::Expression const &lsp, DriverBitRange bounds,

@@ -456,8 +456,9 @@ never runs. So does a loop whose body breaks out of it, since a break leaves
 through flow state that slang keeps private; a break in a nested loop belongs
 to that loop. A jump on the body's own straight-line path, such as an
 unconditional @c continue or @c return, still loses the loop's drivers,
-because it leaves the walk in an unreachable state. @c while, @c repeat,
-@c foreach and @c forever loops are not covered at all. slang's analysis has
+because it leaves the walk in an unreachable state. @c while and @c forever
+loops, a @c repeat whose count is not a positive constant and a @c foreach
+over a dynamically sized dimension are not covered at all. slang's analysis has
 since grown a loop-exit hook and an option to unroll static loop variables,
 which together replace all of this once the pinned release carries them.
 

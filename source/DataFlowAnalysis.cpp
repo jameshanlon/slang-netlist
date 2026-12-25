@@ -243,9 +243,8 @@ void DataFlowAnalysis::noteReference(ast::ValuePath const &path) {
                  path.isFullyStatic() ? DriverUpdate::Replace
                                       : DriverUpdate::Merge);
   } else {
-    // A read of a loop variable of a loop walked without unrolling carries
-    // no dependency: its value is unknown, and the step that reads it to
-    // write it is bookkeeping rather than part of the design.
+    // A loop variable read by the step that writes it carries no
+    // dependency.
     if (isSkippedLoopVar(symbol)) {
       return;
     }
@@ -563,11 +562,11 @@ auto DataFlowAnalysis::baseHandlesLoop(ast::ForLoopStatement const &stmt)
     return true;
   }
 
-  // Otherwise it keeps the body's drivers only once it knows the body runs
-  // at least once, which it decides by testing the condition against the
-  // loop variables' initial values. A loop that passes that test either
-  // unrolls, or keeps the drivers of a single iteration; one that fails it
-  // stops before its first iteration, and so has no drivers to keep.
+  // Otherwise it keeps the body's drivers only once it knows that the body
+  // runs at least once, which it decides by testing the condition against
+  // the loop variables' initial values. A loop it can test that way either
+  // unrolls, keeps the drivers of a single iteration, or stops before its
+  // first iteration and so has none to keep.
   return canTestFirstIteration(stmt);
 }
 
@@ -587,8 +586,33 @@ void DataFlowAnalysis::handle(ast::ForLoopStatement const &stmt) {
     return;
   }
 
-  // A variable declared in the loop header is automatic and so is skipped
-  // already; one declared outside it needs recording.
+  for (auto const *init : stmt.initializers) {
+    visit(*init);
+  }
+
+  // The condition decides how many times the body runs, so everything it
+  // reads, the loop variables the header set up included, reaches whatever
+  // the body drives.
+  auto &node = builder.nodeFactory.createConditional(stmt);
+  updateNode(&node, true);
+  visit(*stmt.stopExpr);
+  unsplit();
+
+  // Walk the body once, with no back edge to model a second iteration, and
+  // join with the state that skips it since the body may not run at all.
+  auto skipState = copyState(getState());
+  visit(stmt.body);
+  visitSteps(stmt);
+  unsplit();
+  joinState(getState(), skipState);
+}
+
+void DataFlowAnalysis::visitSteps(ast::ForLoopStatement const &stmt) {
+  // A step reads the loop variable it writes, and in a single walk that read
+  // resolves to the step's own write. Stepping a loop variable is
+  // bookkeeping rather than a dependency of the design, so the read is
+  // skipped. A variable declared in the loop header is automatic and so is
+  // skipped in any case; one declared outside it needs recording.
   auto savedLoopVars = skippedLoopVars.size();
   auto guard = ScopeGuard(
       [this, savedLoopVars] { skippedLoopVars.resize(savedLoopVars); });
@@ -600,26 +624,9 @@ void DataFlowAnalysis::handle(ast::ForLoopStatement const &stmt) {
     }
   }
 
-  for (auto const *init : stmt.initializers) {
-    visit(*init);
-  }
-
-  // The condition decides how many times the body runs, so everything it
-  // reads reaches whatever the body drives.
-  auto &node = builder.nodeFactory.createConditional(stmt);
-  updateNode(&node, true);
-  visit(*stmt.stopExpr);
-  unsplit();
-
-  // Walk the body once, with no back edge to model a second iteration, and
-  // join with the state that skips it since the body may not run at all.
-  auto skipState = copyState(getState());
-  visit(stmt.body);
   for (auto const *step : stmt.steps) {
     visit(*step);
   }
-  unsplit();
-  joinState(getState(), skipState);
 }
 
 void DataFlowAnalysis::handle(ast::CaseStatement const &stmt) {

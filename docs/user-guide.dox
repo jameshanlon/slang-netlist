@@ -705,8 +705,10 @@ SystemVerilog constructs that are not currently supported or have limited handli
 - System tasks and functions (@c $display, etc.) are ignored.
 - @c force / @c release and @c deassign are not modelled.
 - Dynamic types, classes, and constraint blocks are not modelled.
-- @c while, @c repeat, @c foreach and @c forever loops lose the dependencies
-  in their body, as does a @c for loop broken out of with @c break.
+- @c while and @c forever loops lose the dependencies in their body, as do a
+  @c repeat whose count is not a positive constant, a @c foreach over a
+  dynamically sized dimension, and a @c for loop broken out of with
+  @c break.
 - Cross-module references (XMRs) are partially supported through slang's
   hierarchical reference resolution.
 

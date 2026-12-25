@@ -275,3 +275,20 @@ endmodule
   const NetlistTest test(tree);
   CHECK(test.pathExists("m.g", "m.b"));
 }
+
+TEST_CASE("For loop bounds reach what the body drives", "[Loop]") {
+  auto const &tree = R"(
+module m(input logic [7:0] g, input integer start, input integer stop,
+         output logic [7:0] b);
+  integer i;
+  always_comb begin
+    b = 8'd0;
+    for (i = start; i < stop; i = i + 1)
+      b = b | g;
+  end
+endmodule
+)";
+  const NetlistTest test(tree);
+  CHECK(test.pathExists("m.start", "m.b"));
+  CHECK(test.pathExists("m.stop", "m.b"));
+}
