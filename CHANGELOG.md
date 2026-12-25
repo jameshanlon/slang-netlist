@@ -13,11 +13,10 @@ Bug fixes:
   cannot unroll, such as one over a static loop variable or with a
   non-constant bound. The body was analysed and then discarded, so
   `b = 8'd0; for (i = 0; i < 8; i = i + 1) b[i] = ^(g >> i);` reported no
-  path from `g` to `b`, and the loop's own `i = 0` and `i = i + 1` were
-  reported as combinational loops. Such a loop is now walked once, with a
-  `Conditional` node for its condition and the result joined with the state
-  that skips the body, and its loop variables are no longer tracked. A loop
-  whose body contains a `break` is unchanged.
+  path from `g` to `b` and reported the loop's own header assignments as
+  combinational loops. Such a loop is now walked once, and reads of its loop
+  variables are no longer recorded. A loop broken out of with `break` keeps
+  the earlier behaviour.
 
 ## [v0.14.0]
 

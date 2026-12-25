@@ -20,18 +20,35 @@ auto hasPattern(TConditions const &conditions) -> bool {
                      [](auto const &cond) { return cond.pattern != nullptr; });
 }
 
-/// Whether @p stmt contains a break statement. Conservative: a break bound
-/// to a loop nested inside @p stmt counts too.
-auto hasBreak(ast::Statement const &stmt) -> bool {
-  struct BreakVisitor
-      : public ast::ASTVisitor<BreakVisitor, ast::VisitFlags::Statements> {
-    bool found = false;
-    void handle(ast::BreakStatement const &) { found = true; }
-  };
+/// Looks for a break that leaves the loop whose body is visited. A break
+/// binds to the innermost loop, so a nested loop is not descended into.
+struct BreakVisitor
+    : public ast::ASTVisitor<BreakVisitor, ast::VisitFlags::Statements> {
+  bool found = false;
 
+  void handle(ast::BreakStatement const &) { found = true; }
+
+  void handle(ast::ForLoopStatement const &) {}
+  void handle(ast::ForeachLoopStatement const &) {}
+  void handle(ast::WhileLoopStatement const &) {}
+  void handle(ast::DoWhileLoopStatement const &) {}
+  void handle(ast::RepeatLoopStatement const &) {}
+  void handle(ast::ForeverLoopStatement const &) {}
+};
+
+/// Whether the body @p stmt contains a break that leaves its loop.
+auto hasBreak(ast::Statement const &stmt) -> bool {
   BreakVisitor visitor;
   stmt.visit(visitor);
   return visitor.found;
+}
+
+/// Whether @p symbol is a variable owned by the current invocation, whose
+/// value is therefore not visible to the rest of the design.
+auto isAutomaticVar(ast::Symbol const &symbol) -> bool {
+  return ast::VariableSymbol::isKind(symbol.kind) &&
+         symbol.as<ast::VariableSymbol>().lifetime ==
+             ast::VariableLifetime::Automatic;
 }
 
 /// The variable @p assign writes, if it writes a named value.
@@ -211,16 +228,7 @@ void DataFlowAnalysis::noteReference(ast::ValuePath const &path) {
   auto const &symbol = *rootSymbol;
 
   // Skip automatic variables.
-  if (ast::VariableSymbol::isKind(symbol.kind) &&
-      symbol.as<ast::VariableSymbol>().lifetime ==
-          ast::VariableLifetime::Automatic) {
-    return;
-  }
-
-  // Skip the loop variables of a loop walked without unrolling: their values
-  // are unknown, and stepping them is bookkeeping rather than a dependency
-  // of the design.
-  if (isSkippedLoopVar(symbol)) {
+  if (isAutomaticVar(symbol)) {
     return;
   }
 
@@ -235,6 +243,12 @@ void DataFlowAnalysis::noteReference(ast::ValuePath const &path) {
                  path.isFullyStatic() ? DriverUpdate::Replace
                                       : DriverUpdate::Merge);
   } else {
+    // A read of a loop variable of a loop walked without unrolling carries
+    // no dependency: its value is unknown, and the step that reads it to
+    // write it is bookkeeping rather than part of the design.
+    if (isSkippedLoopVar(symbol)) {
+      return;
+    }
     handleRvalue(symbol, lsp, bounds);
   }
 }
@@ -490,8 +504,8 @@ void DataFlowAnalysis::visitPatternConditional(TConditions const &conditions,
   joinState(getState(), trueState);
 }
 
-auto DataFlowAnalysis::stopsBeforeFirstIteration(
-    ast::ForLoopStatement const &stmt) -> bool {
+auto DataFlowAnalysis::canTestFirstIteration(ast::ForLoopStatement const &stmt)
+    -> bool {
   auto &evalCtx = getEvalContext();
   SmallVector<ast::ValueSymbol const *, 2> locals;
   auto guard = ScopeGuard([&] {
@@ -500,9 +514,6 @@ auto DataFlowAnalysis::stopsBeforeFirstIteration(
     }
   });
 
-  // Bind each loop variable to its initial value. Giving up here means the
-  // condition is tested against an unknown value, so the loop is not known
-  // to stop.
   auto bind = [&](ast::ValueSymbol const &var,
                   ast::Expression const *init) -> bool {
     ConstantValue value;
@@ -517,25 +528,30 @@ auto DataFlowAnalysis::stopsBeforeFirstIteration(
     return true;
   };
 
+  // A variable declared in the loop header starts at its initial value, or
+  // at its type's default when it has none.
   for (auto const *var : stmt.loopVars) {
     if (!bind(*var, var->getInitializer())) {
       return false;
     }
   }
 
+  // One declared outside it only has a known value if the header assigns it
+  // a constant one, and if it is automatic: a static variable can be
+  // written from anywhere in the design.
   for (auto const *init : stmt.initializers) {
     auto const *assign = init->as_if<ast::AssignmentExpression>();
     if (assign == nullptr || assign->isCompound()) {
       return false;
     }
     auto const *var = assignedVar(*assign);
-    if (var == nullptr || !bind(*var, &assign->right())) {
+    if (var == nullptr || !isAutomaticVar(*var) ||
+        !bind(*var, &assign->right())) {
       return false;
     }
   }
 
-  auto cv = stmt.stopExpr->eval(evalCtx);
-  return cv && !cv.isTrue();
+  return static_cast<bool>(stmt.stopExpr->eval(evalCtx));
 }
 
 auto DataFlowAnalysis::baseHandlesLoop(ast::ForLoopStatement const &stmt)
@@ -547,27 +563,12 @@ auto DataFlowAnalysis::baseHandlesLoop(ast::ForLoopStatement const &stmt)
     return true;
   }
 
-  // Otherwise the base class keeps the body's drivers only by unrolling the
-  // loop, which it can do when it can enumerate the iteration values: every
-  // loop variable automatic with a constant initial value, and a bound that
-  // stays constant throughout.
-  SmallVector<ConstantValue> iterValues;
-  ForLoopVars iterVars;
-  auto savedSteps = forLoopSteps;
-  tryGetLoopIterValues(stmt, iterValues, iterVars);
-  for (auto &[_, var] : iterVars) {
-    getEvalContext().deleteLocal(var);
-  }
-  forLoopSteps = savedSteps;
-
-  if (!iterValues.empty()) {
-    return true;
-  }
-
-  // A loop with no iteration values either stops before its first one, and
-  // so has no body drivers to keep, or has a condition the base class could
-  // not evaluate at all. It reports the two alike, hence this test.
-  return stopsBeforeFirstIteration(stmt);
+  // Otherwise it keeps the body's drivers only once it knows the body runs
+  // at least once, which it decides by testing the condition against the
+  // loop variables' initial values. A loop that passes that test either
+  // unrolls, or keeps the drivers of a single iteration; one that fails it
+  // stops before its first iteration, and so has no drivers to keep.
+  return canTestFirstIteration(stmt);
 }
 
 auto DataFlowAnalysis::isSkippedLoopVar(ast::Symbol const &symbol) const
@@ -586,17 +587,16 @@ void DataFlowAnalysis::handle(ast::ForLoopStatement const &stmt) {
     return;
   }
 
+  // A variable declared in the loop header is automatic and so is skipped
+  // already; one declared outside it needs recording.
   auto savedLoopVars = skippedLoopVars.size();
   auto guard = ScopeGuard(
       [this, savedLoopVars] { skippedLoopVars.resize(savedLoopVars); });
-  for (auto const *var : stmt.loopVars) {
-    skippedLoopVars.push_back(var);
-  }
   for (auto const *init : stmt.initializers) {
-    if (auto const *assign = init->as_if<ast::AssignmentExpression>()) {
-      if (auto const *var = assignedVar(*assign)) {
-        skippedLoopVars.push_back(var);
-      }
+    auto const *assign = init->as_if<ast::AssignmentExpression>();
+    auto const *var = assign != nullptr ? assignedVar(*assign) : nullptr;
+    if (var != nullptr) {
+      skippedLoopVars.push_back(var);
     }
   }
 

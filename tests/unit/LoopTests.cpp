@@ -162,18 +162,33 @@ endmodule
   CHECK(test.pathExists("m.g", "m.b"));
   // The inner loop is still unrolled, so each bit of b keeps a driver of
   // its own rather than one driver for the whole of it.
-  auto drivers = test.graph.getBitDrivers("m.b");
+  auto drivers = test.getBitDrivers("m.b", {3, 0});
   for (int32_t bit = 0; bit < 4; bit++) {
     CHECK(std::any_of(drivers.begin(), drivers.end(), [&](auto const &driver) {
-      return driver.bounds == DriverBitRange{bit, bit};
+      return driver.bounds.lower() == bit && driver.bounds.upper() == bit;
     }));
   }
 }
 
+TEST_CASE("For loop that never runs drives nothing", "[Loop]") {
+  auto const &tree = R"(
+module m(input logic [7:0] g, output logic [7:0] b);
+  localparam N = 0;
+  always_comb begin
+    b = 8'd0;
+    for (int i = 0; i < N; i = i + 1)
+      b[i] = g[i];
+  end
+endmodule
+)";
+  const NetlistTest test(tree);
+  CHECK(!test.pathExists("m.g", "m.b"));
+}
+
 TEST_CASE("For loop containing a break", "[Loop]") {
   // Known limitation: the state of a break is private to slang's flow
-  // analysis, so such a loop keeps the base handling and its body drivers
-  // are lost.
+  // analysis, so a loop broken out of keeps the base handling and its body
+  // drivers are lost.
   auto const &tree = R"(
 module m(input logic [7:0] g, input logic [3:0] n, output logic [7:0] b);
   always_comb begin
@@ -217,6 +232,44 @@ module m(input logic [7:0] g, input logic [3:0] n, output logic [7:0] b);
     return r;
   endfunction
   always_comb b = f(g, n);
+endmodule
+)";
+  const NetlistTest test(tree);
+  CHECK(test.pathExists("m.g", "m.b"));
+}
+
+TEST_CASE("Break in a loop nested in a non-unrollable one", "[Loop]") {
+  // The break belongs to the inner loop, which the base class unrolls and
+  // handles correctly, so the outer loop is still walked.
+  auto const &tree = R"(
+module m(input logic [7:0] g, input logic [3:0] n, output logic [7:0] b);
+  integer i;
+  always_comb begin
+    b = 8'd0;
+    for (i = 0; i < n; i = i + 1)
+      for (int j = 0; j < 8; j++) begin
+        if (g[j])
+          break;
+        b[j] = g[j];
+      end
+  end
+endmodule
+)";
+  const NetlistTest test(tree);
+  CHECK(test.pathExists("m.g", "m.b"));
+}
+
+TEST_CASE("For loop containing a conditional continue", "[Loop]") {
+  auto const &tree = R"(
+module m(input logic [7:0] g, input logic [3:0] n, output logic [7:0] b);
+  always_comb begin
+    b = 8'd0;
+    for (int i = 0; i < n; i = i + 1) begin
+      if (g[i])
+        continue;
+      b[i] = g[i];
+    end
+  end
 endmodule
 )";
   const NetlistTest test(tree);

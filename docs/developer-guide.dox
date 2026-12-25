@@ -448,10 +448,18 @@ bookkeeping rather than a dependency of the design. A single walk gives no
 bit precision across iterations and does not see dependencies carried from
 one iteration to the next.
 
-Two cases keep the base handling. A loop whose condition is false before its
-first iteration has no drivers to keep, and one whose body contains a
-@c break leaves through flow state that slang keeps private. @c while,
-@c repeat and @c forever loops are not covered at all.
+The base class decides whether the body runs by testing the condition against
+the loop variables' initial values, which it can only do when each of them is
+automatic with a constant initial value. A loop it can test that way keeps the
+base handling, since it then either unrolls the loop or knows that the body
+never runs. So does a loop whose body breaks out of it, since a break leaves
+through flow state that slang keeps private; a break in a nested loop belongs
+to that loop. A jump on the body's own straight-line path, such as an
+unconditional @c continue or @c return, still loses the loop's drivers,
+because it leaves the walk in an unreachable state. @c while, @c repeat,
+@c foreach and @c forever loops are not covered at all. slang's analysis has
+since grown a loop-exit hook and an option to unroll static loop variables,
+which together replace all of this once the pinned release carries them.
 
 @subsection internals-graph Graph structure
 

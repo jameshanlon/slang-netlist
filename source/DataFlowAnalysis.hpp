@@ -88,9 +88,9 @@ struct DataFlowAnalysis
   // the end of the procedural block.
   std::vector<PendingLvalue> pendingLValues;
 
-  // The loop variables of the loops currently being walked without
-  // unrolling. Their values are not tracked, so references to them are not
-  // recorded as dependencies.
+  // The static loop variables of the loops currently being walked without
+  // unrolling. Their values are not tracked, so reads of them are not
+  // recorded as dependencies. Automatic ones are skipped in any case.
   SmallVector<ast::Symbol const *, 2> skippedLoopVars;
 
   // Allocator reused across every handleRvalue() invocation within the DFA.
@@ -250,14 +250,13 @@ struct DataFlowAnalysis
   static auto topState() -> AnalysisState;
 
 private:
-  /// Whether the loop's condition is false before its first iteration, so
-  /// that its body never runs.
-  auto stopsBeforeFirstIteration(ast::ForLoopStatement const &stmt) -> bool;
+  /// Whether the loop's condition can be evaluated before its first
+  /// iteration, with each loop variable bound to its initial value under the
+  /// same restrictions the base class applies.
+  auto canTestFirstIteration(ast::ForLoopStatement const &stmt) -> bool;
 
-  /// Whether the base class's own handling of @p stmt keeps the body's
-  /// drivers: either it unrolls the loop, or it knows whether the body runs
-  /// at all. Determining this means evaluating the loop header, which the
-  /// base class then repeats for a loop it does unroll.
+  /// Whether the base class's own handling of @p stmt keeps the drivers in
+  /// its body.
   auto baseHandlesLoop(ast::ForLoopStatement const &stmt) -> bool;
 
   /// Whether @p symbol is a loop variable of a loop being walked without
