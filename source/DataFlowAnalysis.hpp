@@ -88,6 +88,11 @@ struct DataFlowAnalysis
   // the end of the procedural block.
   std::vector<PendingLvalue> pendingLValues;
 
+  // The loop variables of the loops currently being walked without
+  // unrolling. Their values are not tracked, so references to them are not
+  // recorded as dependencies.
+  SmallVector<ast::Symbol const *, 2> skippedLoopVars;
+
   // Allocator reused across every handleRvalue() invocation within the DFA.
   BumpAllocator rvalueAllocator;
   DriverMap::AllocatorType rvalueMapAllocator{rvalueAllocator};
@@ -210,6 +215,13 @@ struct DataFlowAnalysis
 
   void handle(ast::CaseStatement const &stmt);
 
+  /// Walk a loop the base class would neither unroll nor decide the
+  /// reachability of, so that the drivers in its body are recorded. The base
+  /// class leaves such a loop with the state from before the body, which is
+  /// enough to tell whether a variable is driven but loses every driver the
+  /// body contributes.
+  void handle(ast::ForLoopStatement const &stmt);
+
   /// Walk a conditional whose condition carries a pattern match, taking
   /// over the branch bookkeeping the base class would otherwise do. The
   /// base splits the flow state into branches before visiting the
@@ -238,6 +250,20 @@ struct DataFlowAnalysis
   static auto topState() -> AnalysisState;
 
 private:
+  /// Whether the loop's condition is false before its first iteration, so
+  /// that its body never runs.
+  auto stopsBeforeFirstIteration(ast::ForLoopStatement const &stmt) -> bool;
+
+  /// Whether the base class's own handling of @p stmt keeps the body's
+  /// drivers: either it unrolls the loop, or it knows whether the body runs
+  /// at all. Determining this means evaluating the loop header, which the
+  /// base class then repeats for a loop it does unroll.
+  auto baseHandlesLoop(ast::ForLoopStatement const &stmt) -> bool;
+
+  /// Whether @p symbol is a loop variable of a loop being walked without
+  /// unrolling.
+  auto isSkippedLoopVar(ast::Symbol const &symbol) const -> bool;
+
   void addNonBlockingLvalue(ast::ValueSymbol const &symbol,
                             ast::Expression const &lsp, DriverBitRange bounds,
                             NetlistNode *node, DriverUpdate mode);

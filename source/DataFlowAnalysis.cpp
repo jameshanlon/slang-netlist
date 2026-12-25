@@ -20,6 +20,27 @@ auto hasPattern(TConditions const &conditions) -> bool {
                      [](auto const &cond) { return cond.pattern != nullptr; });
 }
 
+/// Whether @p stmt contains a break statement. Conservative: a break bound
+/// to a loop nested inside @p stmt counts too.
+auto hasBreak(ast::Statement const &stmt) -> bool {
+  struct BreakVisitor
+      : public ast::ASTVisitor<BreakVisitor, ast::VisitFlags::Statements> {
+    bool found = false;
+    void handle(ast::BreakStatement const &) { found = true; }
+  };
+
+  BreakVisitor visitor;
+  stmt.visit(visitor);
+  return visitor.found;
+}
+
+/// The variable @p assign writes, if it writes a named value.
+auto assignedVar(ast::AssignmentExpression const &assign)
+    -> ast::ValueSymbol const * {
+  auto const *named = assign.left().as_if<ast::NamedValueExpression>();
+  return named != nullptr ? &named->symbol : nullptr;
+}
+
 } // namespace
 
 void DataFlowAnalysis::addNonBlockingLvalue(ast::ValueSymbol const &symbol,
@@ -193,6 +214,13 @@ void DataFlowAnalysis::noteReference(ast::ValuePath const &path) {
   if (ast::VariableSymbol::isKind(symbol.kind) &&
       symbol.as<ast::VariableSymbol>().lifetime ==
           ast::VariableLifetime::Automatic) {
+    return;
+  }
+
+  // Skip the loop variables of a loop walked without unrolling: their values
+  // are unknown, and stepping them is bookkeeping rather than a dependency
+  // of the design.
+  if (isSkippedLoopVar(symbol)) {
     return;
   }
 
@@ -460,6 +488,138 @@ void DataFlowAnalysis::visitPatternConditional(TConditions const &conditions,
   visitFalse();
   unsplit();
   joinState(getState(), trueState);
+}
+
+auto DataFlowAnalysis::stopsBeforeFirstIteration(
+    ast::ForLoopStatement const &stmt) -> bool {
+  auto &evalCtx = getEvalContext();
+  SmallVector<ast::ValueSymbol const *, 2> locals;
+  auto guard = ScopeGuard([&] {
+    for (auto const *var : locals) {
+      evalCtx.deleteLocal(var);
+    }
+  });
+
+  // Bind each loop variable to its initial value. Giving up here means the
+  // condition is tested against an unknown value, so the loop is not known
+  // to stop.
+  auto bind = [&](ast::ValueSymbol const &var,
+                  ast::Expression const *init) -> bool {
+    ConstantValue value;
+    if (init != nullptr) {
+      value = init->eval(evalCtx);
+      if (!value) {
+        return false;
+      }
+    }
+    evalCtx.createLocal(&var, std::move(value));
+    locals.push_back(&var);
+    return true;
+  };
+
+  for (auto const *var : stmt.loopVars) {
+    if (!bind(*var, var->getInitializer())) {
+      return false;
+    }
+  }
+
+  for (auto const *init : stmt.initializers) {
+    auto const *assign = init->as_if<ast::AssignmentExpression>();
+    if (assign == nullptr || assign->isCompound()) {
+      return false;
+    }
+    auto const *var = assignedVar(*assign);
+    if (var == nullptr || !bind(*var, &assign->right())) {
+      return false;
+    }
+  }
+
+  auto cv = stmt.stopExpr->eval(evalCtx);
+  return cv && !cv.isTrue();
+}
+
+auto DataFlowAnalysis::baseHandlesLoop(ast::ForLoopStatement const &stmt)
+    -> bool {
+  // Without a stop expression the loop never exits, and with a constant one
+  // the base class already knows whether the body runs. Either way it walks
+  // the body in the state that reaches it.
+  if (stmt.stopExpr == nullptr || tryEvalBool(*stmt.stopExpr)) {
+    return true;
+  }
+
+  // Otherwise the base class keeps the body's drivers only by unrolling the
+  // loop, which it can do when it can enumerate the iteration values: every
+  // loop variable automatic with a constant initial value, and a bound that
+  // stays constant throughout.
+  SmallVector<ConstantValue> iterValues;
+  ForLoopVars iterVars;
+  auto savedSteps = forLoopSteps;
+  tryGetLoopIterValues(stmt, iterValues, iterVars);
+  for (auto &[_, var] : iterVars) {
+    getEvalContext().deleteLocal(var);
+  }
+  forLoopSteps = savedSteps;
+
+  if (!iterValues.empty()) {
+    return true;
+  }
+
+  // A loop with no iteration values either stops before its first one, and
+  // so has no body drivers to keep, or has a condition the base class could
+  // not evaluate at all. It reports the two alike, hence this test.
+  return stopsBeforeFirstIteration(stmt);
+}
+
+auto DataFlowAnalysis::isSkippedLoopVar(ast::Symbol const &symbol) const
+    -> bool {
+  return std::find(skippedLoopVars.begin(), skippedLoopVars.end(), &symbol) !=
+         skippedLoopVars.end();
+}
+
+void DataFlowAnalysis::handle(ast::ForLoopStatement const &stmt) {
+  DEBUG_PRINT("ForLoopStatement\n");
+
+  // A break leaves the loop through state that slang keeps private, so such
+  // a loop keeps the base handling.
+  if (baseHandlesLoop(stmt) || hasBreak(stmt.body)) {
+    visitStmt(stmt);
+    return;
+  }
+
+  auto savedLoopVars = skippedLoopVars.size();
+  auto guard = ScopeGuard(
+      [this, savedLoopVars] { skippedLoopVars.resize(savedLoopVars); });
+  for (auto const *var : stmt.loopVars) {
+    skippedLoopVars.push_back(var);
+  }
+  for (auto const *init : stmt.initializers) {
+    if (auto const *assign = init->as_if<ast::AssignmentExpression>()) {
+      if (auto const *var = assignedVar(*assign)) {
+        skippedLoopVars.push_back(var);
+      }
+    }
+  }
+
+  for (auto const *init : stmt.initializers) {
+    visit(*init);
+  }
+
+  // The condition decides how many times the body runs, so everything it
+  // reads reaches whatever the body drives.
+  auto &node = builder.nodeFactory.createConditional(stmt);
+  updateNode(&node, true);
+  visit(*stmt.stopExpr);
+  unsplit();
+
+  // Walk the body once, with no back edge to model a second iteration, and
+  // join with the state that skips it since the body may not run at all.
+  auto skipState = copyState(getState());
+  visit(stmt.body);
+  for (auto const *step : stmt.steps) {
+    visit(*step);
+  }
+  unsplit();
+  joinState(getState(), skipState);
 }
 
 void DataFlowAnalysis::handle(ast::CaseStatement const &stmt) {

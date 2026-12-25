@@ -1,4 +1,5 @@
 #include "Test.hpp"
+#include "netlist/CombLoops.hpp"
 
 TEST_CASE("Chain of assignments through a procedural loop", "[Loop]") {
   auto const &tree = (R"(
@@ -93,4 +94,131 @@ endmodule
 )";
   const NetlistTest test(tree);
   CHECK(!test.pathExists("m.a", "m.b"));
+}
+
+TEST_CASE("For loop over a static loop variable", "[Loop]") {
+  // A static loop variable stops the data flow analysis unrolling the loop,
+  // so the body is walked once instead.
+  auto const &tree = R"(
+module m(input logic [7:0] g, output logic [7:0] b);
+  integer i;
+  always_comb begin
+    b = 8'd0;
+    for (i = 0; i < 8; i = i + 1)
+      b[i] = ^(g >> i);
+  end
+endmodule
+)";
+  const NetlistTest test(tree);
+  CHECK(test.pathExists("m.g", "m.b"));
+  CombLoops combLoops(test.graph);
+  CHECK(combLoops.getAllLoops().empty());
+}
+
+TEST_CASE("For loop with a non-constant bound", "[Loop]") {
+  auto const &tree = R"(
+module m(input logic [7:0] g, input logic [3:0] n, output logic [7:0] b);
+  always_comb begin
+    b = 8'd0;
+    for (int i = 0; i < n; i = i + 1)
+      b = b ^ g;
+  end
+endmodule
+)";
+  const NetlistTest test(tree);
+  CHECK(test.pathExists("m.g", "m.b"));
+  CHECK(test.pathExists("m.n", "m.b"));
+}
+
+TEST_CASE("For loop that may not execute keeps earlier drivers", "[Loop]") {
+  auto const &tree = R"(
+module m(input logic [7:0] g, input logic [7:0] h, input logic [3:0] n,
+         output logic [7:0] b);
+  always_comb begin
+    b = g;
+    for (int i = 0; i < n; i = i + 1)
+      b = h;
+  end
+endmodule
+)";
+  const NetlistTest test(tree);
+  CHECK(test.pathExists("m.g", "m.b"));
+  CHECK(test.pathExists("m.h", "m.b"));
+}
+
+TEST_CASE("Unrollable loop nested in a non-unrollable one", "[Loop]") {
+  auto const &tree = R"(
+module m(input logic [3:0] g, input logic [3:0] n, output logic [3:0] b);
+  integer i;
+  always_comb begin
+    b = 4'd0;
+    for (i = 0; i < n; i = i + 1)
+      for (int j = 0; j < 4; j++)
+        b[j] = g[j];
+  end
+endmodule
+)";
+  NetlistTest test(tree);
+  CHECK(test.pathExists("m.g", "m.b"));
+  // The inner loop is still unrolled, so each bit of b keeps a driver of
+  // its own rather than one driver for the whole of it.
+  auto drivers = test.graph.getBitDrivers("m.b");
+  for (int32_t bit = 0; bit < 4; bit++) {
+    CHECK(std::any_of(drivers.begin(), drivers.end(), [&](auto const &driver) {
+      return driver.bounds == DriverBitRange{bit, bit};
+    }));
+  }
+}
+
+TEST_CASE("For loop containing a break", "[Loop]") {
+  // Known limitation: the state of a break is private to slang's flow
+  // analysis, so such a loop keeps the base handling and its body drivers
+  // are lost.
+  auto const &tree = R"(
+module m(input logic [7:0] g, input logic [3:0] n, output logic [7:0] b);
+  always_comb begin
+    b = 8'd0;
+    for (int i = 0; i < n; i = i + 1) begin
+      if (g[i])
+        break;
+      b[i] = g[i];
+    end
+  end
+endmodule
+)";
+  const NetlistTest test(tree);
+  CHECK(!test.pathExists("m.g", "m.b"));
+}
+
+TEST_CASE("Non-blocking assignment in a non-unrollable loop", "[Loop]") {
+  auto const &tree = R"(
+module m(input logic clk, input logic [7:0] g, input logic [3:0] n,
+         output logic [7:0] b);
+  always_ff @(posedge clk)
+    for (int i = 0; i < n; i = i + 1)
+      b[i] <= g[i];
+endmodule
+)";
+  const NetlistTest test(tree);
+  CHECK(test.pathExists("m.g", "m.b"));
+}
+
+TEST_CASE("For loop containing a return", "[Loop]") {
+  auto const &tree = R"(
+module m(input logic [7:0] g, input logic [3:0] n, output logic [7:0] b);
+  function automatic logic [7:0] f(input logic [7:0] x, input int count);
+    logic [7:0] r;
+    r = 8'd0;
+    for (int i = 0; i < count; i = i + 1) begin
+      if (x[i])
+        return r;
+      r = r | x;
+    end
+    return r;
+  endfunction
+  always_comb b = f(g, n);
+endmodule
+)";
+  const NetlistTest test(tree);
+  CHECK(test.pathExists("m.g", "m.b"));
 }
