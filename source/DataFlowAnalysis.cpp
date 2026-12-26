@@ -480,10 +480,14 @@ void DataFlowAnalysis::handle(ast::AssignmentExpression const &expr) {
 
 void DataFlowAnalysis::handle(ast::LValueReferenceExpression const &) {
   // A compound assignment's right-hand side stands for its target with this
-  // placeholder, so the target's current value is read here.
+  // placeholder, so the target's current value is read here. Its selectors
+  // are evaluated once, when the target is driven.
   if (compoundTarget != nullptr) {
     auto guard = saveLValueFlag();
-    visit(*compoundTarget);
+    ast::ValuePath::visitPaths(
+        *compoundTarget, getEvalContext(),
+        [this](ast::ValuePath const &path) { noteReference(path); },
+        /*skipSelectors=*/true);
   }
 }
 

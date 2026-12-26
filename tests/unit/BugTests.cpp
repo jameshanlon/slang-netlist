@@ -808,3 +808,33 @@ endmodule
     }
   }
 }
+
+TEST_CASE("Issue 159: a compound assignment evaluates its target's selector "
+          "once",
+          "[Bugs]") {
+  // Reading the target must not repeat an assignment nested in its selector.
+  auto const &compound = R"(
+module m(input logic [7:0] a, input int j, output logic [7:0] y);
+  int i;
+  always_comb begin
+    y = a;
+    y[(i = j)] += 1'b1;
+  end
+endmodule
+)";
+  auto const &expanded = R"(
+module m(input logic [7:0] a, input int j, output logic [7:0] y);
+  int i;
+  always_comb begin
+    y = a;
+    y[(i = j)] = y[i] + 1'b1;
+  end
+endmodule
+)";
+  for (auto resolveAssignBits : {false, true}) {
+    BuilderOptions options{.resolveAssignBits = resolveAssignBits};
+    NetlistTest compoundTest(compound, options);
+    NetlistTest expandedTest(expanded, options);
+    CHECK(compoundTest.graph.numNodes() == expandedTest.graph.numNodes());
+  }
+}
