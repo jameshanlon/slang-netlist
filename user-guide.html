@@ -414,6 +414,7 @@ SystemVerilog support</h2>
 <li>Procedural blocks: <code>always</code>, <code>always_ff</code>, <code>always_comb</code>, <code>initial</code>.</li>
 <li>Procedural assignments (blocking <code>=</code> and non-blocking <code>&lt;=</code>).</li>
 <li>Conditional statements (<code>if/<code>else</code>)</code> and <code>case</code> statements within procedural blocks, including static constant folding of unreachable branches.</li>
+<li><code>for</code> loops within procedural blocks: unrolled when their iteration values are known, and otherwise walked once, so a loop over a static variable or with a non-constant bound still contributes the dependencies in its body, though without bit precision across iterations.</li>
 <li>Bit and range selects on the left-hand and right-hand sides of assignments.</li>
 <li>Multi-dimensional arrays and packed/unpacked struct member access.</li>
 </ul>
@@ -424,6 +425,7 @@ SystemVerilog support</h2>
 <li>System tasks and functions (<code>$display</code>, etc.) are ignored.</li>
 <li><code>force</code> / <code>release</code> and <code>deassign</code> are not modelled.</li>
 <li>Dynamic types, classes, and constraint blocks are not modelled.</li>
+<li><code>while</code> and <code>forever</code> loops lose the dependencies in their body, as do a <code>repeat</code> whose count is not a positive constant, a <code>foreach</code> over a dynamically sized dimension, and a <code>for</code> loop broken out of with <code>break</code>.</li>
 <li>Cross-module references (XMRs) are partially supported through slang's hierarchical reference resolution.</li>
 </ul>
 <h1 class="doxsection"><a class="anchor" id="use-cases"></a>
