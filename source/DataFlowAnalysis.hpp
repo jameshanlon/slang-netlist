@@ -219,6 +219,9 @@ struct DataFlowAnalysis
   /// the concatenation is wider than the named value).
   void handleAssignmentLegacy(const ast::AssignmentExpression &expr);
 
+  /// Drive @p target as the L-value of a write, unless writes are prohibited.
+  void visitLvalue(ast::Expression const &target, bool blocking);
+
   /// Visit @p expr in R-value position, expanding its operators into
   /// Operation nodes when that is enabled.
   void visitRvalue(ast::Expression const &expr);

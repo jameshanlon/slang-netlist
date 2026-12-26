@@ -316,15 +316,20 @@ void DataFlowAnalysis::handleAssignmentLegacy(
   // need to track the LValue status of the lhs, and to read before writing
   // because this analysis tracks reaching definitions rather than only
   // whether a range is driven.
-  if (!prohibitLValue) {
-    SLANG_ASSERT(!isLValue);
-    isLValue = true;
-    isBlocking = expr.isBlocking();
-    visit(expr.left());
-    isLValue = false;
-  } else {
-    visit(expr.left());
+  visitLvalue(expr.left(), expr.isBlocking());
+}
+
+void DataFlowAnalysis::visitLvalue(ast::Expression const &target,
+                                   bool blocking) {
+  if (prohibitLValue) {
+    visit(target);
+    return;
   }
+  SLANG_ASSERT(!isLValue);
+  isLValue = true;
+  isBlocking = blocking;
+  visit(target);
+  isLValue = false;
 }
 
 void DataFlowAnalysis::handle(ast::AssignmentExpression const &expr) {
@@ -492,8 +497,11 @@ void DataFlowAnalysis::handle(ast::UnaryExpression const &expr) {
   // A write to an automatic variable is not recorded, so neither is the
   // node that performs it. This keeps the steps of unrolled loops out of the
   // graph.
-  ast::ValuePath path(expr.operand(), getEvalContext());
-  auto const *root = path.rootSymbol();
+  auto const &operand = expr.operand();
+  auto const *root =
+      operand.kind == ast::ExpressionKind::NamedValue
+          ? &operand.as<ast::NamedValueExpression>().symbol
+          : ast::ValuePath(operand, getEvalContext()).rootSymbol();
   if (root == nullptr || isAutomaticVar(*root)) {
     visitExpr(expr);
     return;
@@ -503,11 +511,6 @@ void DataFlowAnalysis::handle(ast::UnaryExpression const &expr) {
   // handle(AssignmentExpression).
   unsplit();
 
-  auto visitOperand = [&] {
-    auto guard = saveLValueFlag();
-    visit(expr.operand());
-  };
-
   // When an enclosing expression uses the value, it reads the operand
   // either before or after the write, and the write must not displace the
   // enclosing node or the condition that controls it.
@@ -515,34 +518,26 @@ void DataFlowAnalysis::handle(ast::UnaryExpression const &expr) {
               discardedExprs.end();
   auto isPost = expr.op == ast::UnaryOperator::Postincrement ||
                 expr.op == ast::UnaryOperator::Postdecrement;
+  if (used && isPost) {
+    visitRvalue(operand);
+  }
+
   auto *previous = getState().node;
   auto *previousCondition = getState().condition;
-  if (used && isPost) {
-    visitOperand();
-  }
 
   auto &node = builder.nodeFactory.createAssignment(expr);
   updateNode(&node, false);
-  visitOperand();
-  // A short-circuit operator in a selector leaves the state split; rejoin
-  // and point it back at this node before driving the operand.
-  unsplit();
+  visitRvalue(operand);
+  // Rejoining a split state replaces it wholesale, so point the flow state
+  // back at this node before driving the operand.
   getState().node = &node;
-
-  if (!prohibitLValue) {
-    auto savedBlocking = isBlocking;
-    isLValue = true;
-    isBlocking = true;
-    visit(expr.operand());
-    isLValue = false;
-    isBlocking = savedBlocking;
-  }
+  visitLvalue(operand, /*blocking=*/true);
 
   if (used) {
     getState().node = previous;
     getState().condition = previousCondition;
     if (!isPost) {
-      visitOperand();
+      visitRvalue(operand);
     }
   }
 }
