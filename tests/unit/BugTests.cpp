@@ -568,3 +568,27 @@ endmodule
     CHECK(test.pathExists("m.d", "m.o"));
   }
 }
+
+TEST_CASE("Issue 155: a definition of the last bit hides later writes",
+          "[Bugs]") {
+  // Every bit of p is defined before z reads it, so the later write of d
+  // into p must not reach z.
+  auto const &tree = R"(
+module m(input logic [1:0] c, input logic [2:0] d, output logic [2:0] y, z);
+  logic [2:0] p;
+  always_comb begin
+    p[1:0] = c;
+    p[2] = 1'b0;
+    z = p;
+    p = d;
+  end
+  assign y = p;
+endmodule
+)";
+  for (auto parallel : {false, true}) {
+    NetlistTest test(tree, parallel, /*parallelRValueThreshold=*/0);
+    CHECK(test.findPath("m.d", "m.z").empty());
+    CHECK(test.pathExists("m.c", "m.z"));
+    CHECK(test.pathExists("m.d", "m.y"));
+  }
+}
