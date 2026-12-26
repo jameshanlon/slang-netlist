@@ -173,6 +173,11 @@ void buildInto(BitSliceList &out, const Expression &expr, EvalContext &evalCtx,
       out.pushOpaque(expr);
       break;
     }
+    // A known condition with no X bits selects one arm; the other is dead.
+    if (auto const *known = cond.knownSide()) {
+      buildInto(out, *known, evalCtx, alloc, cuts);
+      break;
+    }
     BitSliceList l =
         BitSliceList::build(left, evalCtx, alloc, /*enabled=*/true, cuts);
     BitSliceList r =

@@ -153,3 +153,20 @@ endmodule
   auto cycles = combLoops.getAllLoops();
   CHECK(cycles.empty());
 }
+
+TEST_CASE("No combinational loop through the dead arm of a constant ?:",
+          "[CombLoop]") {
+  auto const &tree = (R"(
+module m #(parameter bit LATE = 1)
+          (input logic clk, input logic a, output logic y);
+  logic gnt_q, done, crdt;
+  always_ff @(posedge clk) gnt_q <= done;
+  assign crdt = LATE ? gnt_q : done;
+  assign done = a & crdt;
+  assign y = done;
+endmodule
+)");
+  const NetlistTest test(tree);
+  CombLoops combLoops(test.graph);
+  CHECK(combLoops.getAllLoops().empty());
+}
