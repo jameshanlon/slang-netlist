@@ -24,10 +24,12 @@ struct IntervalMapUtils {
       auto rbounds = it.bounds();
 
       if (rbounds.second < current) {
+        // Right interval ends before the remaining range.
         continue;
       }
 
       if (rbounds.first > end) {
+        // Right interval and all later ones start after the range.
         break;
       }
 
@@ -36,6 +38,7 @@ struct IntervalMapUtils {
         result.unionWith(current, rbounds.first - 1, value, alloc);
       }
 
+      // Skip past the right interval.
       current = rbounds.second + 1;
     }
 
