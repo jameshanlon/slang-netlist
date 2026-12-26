@@ -1,4 +1,5 @@
 #include "Test.hpp"
+#include "netlist/CombLoops.hpp"
 
 #include <algorithm>
 #include <set>
@@ -116,7 +117,7 @@ endmodule
   N5 [label="Assignment"]
   N6 [label="nq [31:0]"]
   N1 -> N6 [label="clk[0]"]
-  N4 -> N4 [label="n[31:0]"]
+  N3 -> N4 [label="n[31:0]"]
   N4 -> N5 [label="n[31:0]"]
   N5 -> N6 [label="nq[31:0]"]
   N6 -> N2 [label="nq[31:0]"]
@@ -566,5 +567,135 @@ endmodule
     NetlistTest test(tree, parallel, /*parallelRValueThreshold=*/0);
     CHECK(test.findPath("m.init", "m.o").empty());
     CHECK(test.pathExists("m.d", "m.o"));
+  }
+}
+
+TEST_CASE("Issue 154: a blocking assignment does not read its own target",
+          "[Bugs]") {
+  // The right-hand side must see the definitions reaching the statement, not
+  // the write the statement itself performs, which otherwise shows up as a
+  // combinational self-loop and hides the real driver.
+  auto const &tree = R"(
+module m(input logic [7:0] a, b, output logic [7:0] y);
+  logic [7:0] t;
+  always_comb begin
+    t = a;
+    t = t & b;
+    y = t;
+  end
+endmodule
+)";
+  for (auto resolveAssignBits : {false, true}) {
+    NetlistTest test(tree,
+                     BuilderOptions{.resolveAssignBits = resolveAssignBits});
+    CombLoops combLoops(test.graph);
+    CHECK(combLoops.getAllLoops().empty());
+    CHECK(test.pathExists("m.a", "m.y"));
+    CHECK(test.pathExists("m.b", "m.y"));
+  }
+}
+
+TEST_CASE("Issue 154: segments of one assignment do not read each other's "
+          "writes",
+          "[Bugs]") {
+  // A bit swap writes every bit it reads. Each segment must read the
+  // definition reaching the statement, so dropping a segment's read to an
+  // earlier segment's write loses one input entirely.
+  auto const &tree = R"(
+module m(input logic a0, a1, output logic [1:0] y);
+  logic [1:0] t;
+  always_comb begin
+    t[0] = a0;
+    t[1] = a1;
+    t = {t[0], t[1]};
+    y = t;
+  end
+endmodule
+)";
+  for (auto resolveAssignBits : {false, true}) {
+    NetlistTest test(tree,
+                     BuilderOptions{.resolveAssignBits = resolveAssignBits});
+    CHECK(test.pathExists("m.a0", "m.y"));
+    CHECK(test.pathExists("m.a1", "m.y"));
+  }
+}
+
+TEST_CASE("Issue 154: an assignment under a short-circuit operator still "
+          "drives its target",
+          "[Bugs]") {
+  // A short-circuit operator in the right-hand side leaves the flow state
+  // split, where writes go to a placeholder and are discarded. The target
+  // must be driven against the whole state instead.
+  auto const &tree = R"(
+module m(input logic a, b, c, output logic y);
+  logic t;
+  always_comb begin
+    t = 1'b0;
+    y = 1'b0;
+    if (b && (t = a || c)) y = t;
+  end
+endmodule
+)";
+  for (auto resolveAssignBits : {false, true}) {
+    for (auto expandOperations : {false, true}) {
+      NetlistTest test(tree,
+                       BuilderOptions{.resolveAssignBits = resolveAssignBits,
+                                      .expandOperations = expandOperations});
+      CHECK(test.pathExists("m.a", "m.y"));
+      CHECK(test.pathExists("m.b", "m.y"));
+      CHECK(test.pathExists("m.c", "m.y"));
+    }
+  }
+}
+
+TEST_CASE("Issue 154: an assignment nested in an L-value does not capture the "
+          "enclosing target",
+          "[Bugs]") {
+  // The enclosing assignment must attribute both its read and its target to
+  // its own node, so an assignment nested in a select index must not leave
+  // its node current for the target that follows it.
+  auto const &tree = R"(
+module m(input logic [7:0] a, output logic [7:0] y);
+  logic [7:0] t;
+  int i;
+  always_comb begin
+    t = '0;
+    t[(i = 1)] = a[0];
+    y = t;
+  end
+endmodule
+)";
+  for (auto resolveAssignBits : {false, true}) {
+    NetlistTest test(tree,
+                     BuilderOptions{.resolveAssignBits = resolveAssignBits});
+    CHECK(test.pathExists("m.a", "m.y"));
+  }
+}
+
+TEST_CASE("Issue 154: an assignment to the right of a short-circuit operator "
+          "drives its target",
+          "[Bugs]") {
+  // A short-circuit operator to the left of an assignment leaves the flow
+  // state split before the assignment is reached, so the state is already a
+  // placeholder when its target is driven.
+  auto const &tree = R"(
+module m(input logic a, b, c, output logic o, p);
+  logic t, u;
+  always_comb begin
+    t = 1'b0;
+    u = 1'b0;
+    if ((a || b) & (t = c)) u = 1'b1;
+    o = t;
+    p = u;
+  end
+endmodule
+)";
+  for (auto resolveAssignBits : {false, true}) {
+    for (auto expandOperations : {false, true}) {
+      NetlistTest test(tree,
+                       BuilderOptions{.resolveAssignBits = resolveAssignBits,
+                                      .expandOperations = expandOperations});
+      CHECK(test.pathExists("m.c", "m.o"));
+    }
   }
 }

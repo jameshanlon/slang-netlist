@@ -76,6 +76,10 @@ struct DataFlowAnalysis
   bool isBlocking = false;
   bool prohibitLValue = false;
 
+  // Nesting depth of assignment expressions, used to tell an assignment
+  // nested in another's operands from a statement-level one.
+  unsigned assignmentDepth = 0;
+
   // A reference to the netlist graph under construction.
   NetlistBuilder &builder;
 
