@@ -77,3 +77,18 @@ TEST_CASE("IntervalMap: difference with empty map", "[IntervalMap]") {
 
   CHECK(std::ranges::equal(result, expected));
 }
+
+TEST_CASE("IntervalMap: difference where subtracted range ends at the last bit",
+          "[IntervalMap]") {
+  IntervalMap<int64_t, int64_t> left, right;
+  BumpAllocator ba;
+  IntervalMap<int64_t, int64_t>::allocator_type alloc(ba);
+
+  left.unionWith({0, 2}, 1, alloc);
+  // Keep the intervals separate rather than coalescing them.
+  right.insert({0, 1}, 1, alloc);
+  right.insert({2, 2}, 2, alloc);
+
+  auto difference = IntervalMapUtils::difference(left, right, alloc);
+  CHECK(difference.empty());
+}

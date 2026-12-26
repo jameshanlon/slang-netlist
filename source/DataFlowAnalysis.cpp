@@ -8,6 +8,7 @@
 #include "slang/ast/ValuePath.h"
 #include "slang/ast/symbols/ValueSymbol.h"
 #include "slang/ast/symbols/VariableSymbols.h"
+#include "slang/util/SmallVector.h"
 
 namespace slang::netlist {
 
@@ -248,6 +249,11 @@ void DataFlowAnalysis::visitRvalue(ast::Expression const &expr) {
   } else {
     visit(expr);
   }
+
+  // A short-circuit operator leaves the state split, and writes to a split
+  // state go to a placeholder that is discarded. The assignment's target is
+  // written on every path through it, so rejoin before driving it.
+  unsplit();
 }
 
 void DataFlowAnalysis::handleAssignmentLegacy(
@@ -255,8 +261,18 @@ void DataFlowAnalysis::handleAssignmentLegacy(
   auto &node = builder.nodeFactory.createAssignment(expr);
   updateNode(&node, false);
 
-  // Note that this method mirrors the logic in the base class
-  // handler but we need to track the LValue status of the lhs.
+  // Read before writing; see handle(AssignmentExpression).
+  if (!expr.isLValueArg()) {
+    visitRvalue(expr.right());
+    // Rejoining a split state replaces it wholesale, so point the flow state
+    // back at this assignment before driving its target.
+    getState().node = &node;
+  }
+
+  // Note that this method mirrors the logic in the base class handler, but we
+  // need to track the LValue status of the lhs, and to read before writing
+  // because this analysis tracks reaching definitions rather than only
+  // whether a range is driven.
   if (!prohibitLValue) {
     SLANG_ASSERT(!isLValue);
     isLValue = true;
@@ -266,14 +282,29 @@ void DataFlowAnalysis::handleAssignmentLegacy(
   } else {
     visit(expr.left());
   }
-
-  if (!expr.isLValueArg()) {
-    visitRvalue(expr.right());
-  }
 }
 
 void DataFlowAnalysis::handle(ast::AssignmentExpression const &expr) {
   DEBUG_PRINT("AssignmentExpression\n");
+
+  // A short-circuit operator to the left of this assignment leaves the state
+  // split, where the current state is a placeholder whose writes are
+  // discarded. The assignment runs on every path that reaches it, so rejoin
+  // before touching the state at all.
+  unsplit();
+
+  // An assignment nested in another's operands must not leave its own node
+  // current: the enclosing assignment still has to attribute its reads and
+  // its target. A statement-level assignment does leave its node current, so
+  // that control-flow joins can connect to it.
+  auto guard = ScopeGuard(
+      [this, previous = getState().node, nested = assignmentDepth > 0] {
+        assignmentDepth--;
+        if (nested) {
+          getState().node = previous;
+        }
+      });
+  assignmentDepth++;
 
   if (!builder.options.resolveAssignBits) {
     handleAssignmentLegacy(expr);
@@ -321,33 +352,24 @@ void DataFlowAnalysis::handle(ast::AssignmentExpression const &expr) {
     return;
   }
 
-  auto *savedNode = getState().node;
   auto *savedCondition = getState().condition;
-  isBlocking = expr.isBlocking();
 
-  for (auto const &seg : alignSegments(lhsList, rhsList)) {
-    // Reset per-segment flow state to the pre-segment snapshot so each
-    // segment's Assignment node gets its own control edge from the
-    // enclosing condition rather than chaining off the previous segment.
-    getState().node = savedNode;
+  auto segments = alignSegments(lhsList, rhsList);
+  SmallVector<NetlistNode *, 4> segNodes;
+  segNodes.reserve(segments.size());
+
+  // Read every segment before writing any of them, so that a blocking
+  // assignment resolves its reads against the definitions reaching the
+  // statement rather than its own, whichever segment performed them.
+  for (auto const &seg : segments) {
+    // Restore the enclosing condition, which updateNode consumes, so each
+    // segment's Assignment node gets its own control edge rather than
+    // chaining off the previous segment.
     getState().condition = savedCondition;
 
     auto &segNode = builder.nodeFactory.createAssignment(expr);
     updateNode(&segNode, false);
-
-    // Drive LHS: every LSP source emits an lvalue note with the mapped
-    // sub-range on its root symbol.
-    if (!prohibitLValue) {
-      SLANG_ASSERT(!isLValue);
-      isLValue = true;
-      for (auto const &src : seg.lhsSources) {
-        if (src.kind == BitSliceSource::Kind::Lsp) {
-          driveLhsLspSegment(src, seg);
-        }
-        // Padding/Opaque on LHS is unreachable — slang rejects them.
-      }
-      isLValue = false;
-    }
+    segNodes.push_back(&segNode);
 
     // Drive RHS: LSPs and opaque sub-visits attach to this segment's node.
     if (!expr.isLValueArg()) {
@@ -361,6 +383,9 @@ void DataFlowAnalysis::handle(ast::AssignmentExpression const &expr) {
           isLValue = false;
           visitRvalue(*src.opaqueExpr);
           isLValue = savedLVal;
+          // Rejoining a split state replaces it wholesale, so point the flow
+          // state back at this segment for the sources that follow.
+          getState().node = &segNode;
           break;
         }
         case BitSliceSource::Kind::Padding:
@@ -383,10 +408,30 @@ void DataFlowAnalysis::handle(ast::AssignmentExpression const &expr) {
     }
   }
 
-  // Leave getState().node pointing at the last segment's Assignment so
-  // state-merging at control-flow joins can connect this branch's
-  // assignment to the merge point. Legacy handleAssignmentLegacy relies
-  // on the same invariant via its single createAssignment.
+  // Drive LHS: every LSP source emits an lvalue note with the mapped
+  // sub-range on its root symbol.
+  if (!prohibitLValue) {
+    SLANG_ASSERT(!isLValue);
+    isLValue = true;
+    isBlocking = expr.isBlocking();
+    for (size_t i = 0; i < segments.size(); i++) {
+      auto const &seg = segments[i];
+      // Point the flow state back at the segment that read these bits.
+      getState().node = segNodes[i];
+      for (auto const &src : seg.lhsSources) {
+        if (src.kind == BitSliceSource::Kind::Lsp) {
+          driveLhsLspSegment(src, seg);
+        }
+        // Padding/Opaque on LHS is unreachable — slang rejects them.
+      }
+    }
+    isLValue = false;
+  }
+
+  // A statement-level assignment leaves getState().node pointing at the last
+  // segment's Assignment so state-merging at control-flow joins can connect
+  // this branch's assignment to the merge point. Legacy handleAssignmentLegacy
+  // relies on the same invariant via its single createAssignment.
 }
 
 void DataFlowAnalysis::handle(ast::ConditionalStatement const &stmt) {
