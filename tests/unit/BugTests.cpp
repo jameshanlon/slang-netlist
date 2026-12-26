@@ -761,3 +761,50 @@ endmodule
     CHECK(combLoops.getAllLoops().empty());
   }
 }
+
+TEST_CASE("Issue 159: a compound assignment reads its target", "[Bugs]") {
+  auto const &tree = R"(
+module m(input logic [7:0] a, output logic [7:0] y);
+  logic [7:0] t;
+  always_comb begin
+    t = a;
+    t += 1;
+    y = t;
+  end
+endmodule
+)";
+  for (auto resolveAssignBits : {false, true}) {
+    for (auto expandOperations : {false, true}) {
+      NetlistTest test(tree,
+                       BuilderOptions{.resolveAssignBits = resolveAssignBits,
+                                      .expandOperations = expandOperations});
+      CHECK(test.pathExists("m.a", "m.y"));
+    }
+  }
+}
+
+TEST_CASE("Issue 159: a compound assignment matches its expanded form",
+          "[Bugs]") {
+  // Both forms read the target once and write it once, so they produce the
+  // same graph.
+  auto const &compound = R"(
+module m(input logic clk, input logic [7:0] d, output logic [7:0] acc);
+  always_ff @(posedge clk) acc[7:4] += d[3:0];
+endmodule
+)";
+  auto const &expanded = R"(
+module m(input logic clk, input logic [7:0] d, output logic [7:0] acc);
+  always_ff @(posedge clk) acc[7:4] = acc[7:4] + d[3:0];
+endmodule
+)";
+  for (auto resolveAssignBits : {false, true}) {
+    for (auto expandOperations : {false, true}) {
+      BuilderOptions options{.resolveAssignBits = resolveAssignBits,
+                             .expandOperations = expandOperations};
+      NetlistTest compoundTest(compound, options);
+      NetlistTest expandedTest(expanded, options);
+      CHECK(compoundTest.graph.numNodes() == expandedTest.graph.numNodes());
+      CHECK(compoundTest.graph.numEdges() == expandedTest.graph.numEdges());
+    }
+  }
+}
