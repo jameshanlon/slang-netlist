@@ -487,6 +487,12 @@ matched bit-for-bit. Each segment becomes its own @c Assignment node, with
 the LHS driven from the LSPs that fall within the segment and RHS edges
 added only from LSPs that actually contribute to those bits.
 
+Every segment is read before any segment is written. A blocking write
+updates the reaching definitions immediately, so an assignment that reads
+its own target (@c t @c = @c t @c & @c b, or a bit swap) would otherwise
+resolve its reads against writes the statement itself performs, reporting a
+combinational self-loop and losing the real driver.
+
 @c BitSliceList::build (in @c source/BitSliceList.cpp) walks an expression
 and recognises four structural kinds; everything else collapses to a single
 @c BitSliceSource::Kind::Opaque slice covering the expression's
@@ -835,13 +841,7 @@ assign y = (c ? (a & b) : (a | b)) & mask;
 @endcode
 
 Enabling expansion therefore never drops a dependency that the default path
-records, and on the whole only adds operator nodes along paths that already
-existed. It can still add a path where the default path has a residual gap:
-when a conditional's arm contains an assignment the arms stop sharing a
-current node, and a reference read after the conditional loses its
-dependency, which lowering records because it walks the operands itself.
-So <tt>y = (c ? (t = b) : t) & mask;</tt> gains an edge from @c mask. That
-is a known gap in the default path rather than an over-approximation here.
+records, and only adds operator nodes along paths that already existed.
 
 @subsubsection internals-operations-cost Cost
 
