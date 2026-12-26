@@ -433,6 +433,35 @@ match itself stays opaque: both arms are taken to contribute. For the same
 reason such a condition is never treated as constant, since evaluating it
 yields the subject rather than the result of the match.
 
+A @c for loop is normally left to the base class, which unrolls it when it
+can enumerate the iteration values and so records the body's drivers once
+per iteration, at full bit precision. It can only do that when every loop
+variable is automatic with a constant initial value and the bound stays
+constant throughout; otherwise it leaves the loop with the state from before
+the body, which says whether a variable is driven but loses every driver the
+body contributes. Such a loop is walked here instead: the condition gets a
+@c Conditional node, so whatever it reads reaches whatever the body drives,
+and the body is walked once and joined with the state that skips it, since
+the loop may not run at all. The loop variables are skipped while that walk
+is in progress, because their values are unknown and stepping them is
+bookkeeping rather than a dependency of the design. A single walk gives no
+bit precision across iterations and does not see dependencies carried from
+one iteration to the next.
+
+The base class decides whether the body runs by testing the condition against
+the loop variables' initial values, which it can only do when each of them is
+automatic with a constant initial value. A loop it can test that way keeps the
+base handling, since it then either unrolls the loop or knows that the body
+never runs. So does a loop whose body breaks out of it, since a break leaves
+through flow state that slang keeps private; a break in a nested loop belongs
+to that loop. A jump on the body's own straight-line path, such as an
+unconditional @c continue or @c return, still loses the loop's drivers,
+because it leaves the walk in an unreachable state. @c while and @c forever
+loops, a @c repeat whose count is not a positive constant and a @c foreach
+over a dynamically sized dimension are not covered at all. slang's analysis has
+since grown a loop-exit hook and an option to unroll static loop variables,
+which together replace all of this once the pinned release carries them.
+
 @subsection internals-graph Graph structure
 
 Nodes represent operations or state, and edges represent data dependencies.
@@ -453,7 +482,8 @@ node to the target node.
   write the same range, such as an @c initial block initialising the
   register.
 - @c Assignment: a continuous or procedural assignment operation.
-- @c Conditional: an @c if branch point within a procedural block.
+- @c Conditional: an @c if branch point within a procedural block, or the
+  condition of a loop that is walked without unrolling.
 - @c Case: a @c case branch point within a procedural block.
 - @c Merge: a synthetic join point where control flow from branches
   reconverges.

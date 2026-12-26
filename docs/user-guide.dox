@@ -690,6 +690,10 @@ The following SystemVerilog constructs are handled during netlist construction:
 - Procedural assignments (blocking @c = and non-blocking @c <=).
 - Conditional statements (@c if/@c else) and @c case statements within
   procedural blocks, including static constant folding of unreachable branches.
+- @c for loops within procedural blocks: unrolled when their iteration values
+  are known, and otherwise walked once, so a loop over a static variable or
+  with a non-constant bound still contributes the dependencies in its body,
+  though without bit precision across iterations.
 - Bit and range selects on the left-hand and right-hand sides of assignments.
 - Multi-dimensional arrays and packed/unpacked struct member access.
 
@@ -701,6 +705,10 @@ SystemVerilog constructs that are not currently supported or have limited handli
 - System tasks and functions (@c $display, etc.) are ignored.
 - @c force / @c release and @c deassign are not modelled.
 - Dynamic types, classes, and constraint blocks are not modelled.
+- @c while and @c forever loops lose the dependencies in their body, as do a
+  @c repeat whose count is not a positive constant, a @c foreach over a
+  dynamically sized dimension, and a @c for loop broken out of with
+  @c break.
 - Cross-module references (XMRs) are partially supported through slang's
   hierarchical reference resolution.
 
