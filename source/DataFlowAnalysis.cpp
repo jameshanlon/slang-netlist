@@ -525,6 +525,12 @@ void DataFlowAnalysis::handle(ast::UnaryExpression const &expr) {
   auto *previous = getState().node;
   auto *previousCondition = getState().condition;
 
+  // In the condition of a branch, the branching node does not control the
+  // increment, which runs before the decision is made.
+  if (used && previousCondition == previous) {
+    getState().condition = nullptr;
+  }
+
   auto &node = builder.nodeFactory.createAssignment(expr);
   updateNode(&node, false);
   visitRvalue(operand);

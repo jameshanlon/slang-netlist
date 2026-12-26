@@ -835,6 +835,11 @@ endmodule
   CHECK(combLoops.getAllLoops().empty());
   CHECK(test.pathExists("m.a", "m.y"));
   CHECK(test.pathExists("m.c", "m.y"));
+  // The decrement itself is controlled by the branch.
+  auto path = test.findPath("m.c", "m.y");
+  CHECK(std::count_if(path.begin(), path.end(), [](NetlistNode const *node) {
+          return node->kind == NodeKind::Assignment;
+        }) == 2);
 }
 
 TEST_CASE("Issue 158: a static loop variable stepped by an increment",
@@ -854,4 +859,27 @@ endmodule
   CHECK(combLoops.getAllLoops().empty());
   CHECK(test.pathExists("m.a", "m.b"));
   CHECK(test.pathExists("m.n", "m.b"));
+}
+
+TEST_CASE("Issue 158: an increment in a branch condition", "[Bugs]") {
+  // The increment runs whatever the condition evaluates to, so the other
+  // operands of the condition do not control it.
+  auto const &tree = R"(
+module m(input logic [7:0] a, input logic c, output logic y,
+         output logic [7:0] z);
+  logic [7:0] t;
+  always_comb begin
+    t = a;
+    if (t++ > 3 || c)
+      y = 1;
+    else
+      y = 0;
+    z = t;
+  end
+endmodule
+)";
+  NetlistTest test(tree);
+  CHECK(test.pathExists("m.a", "m.z"));
+  CHECK(test.pathExists("m.c", "m.y"));
+  CHECK_FALSE(test.pathExists("m.c", "m.z"));
 }
