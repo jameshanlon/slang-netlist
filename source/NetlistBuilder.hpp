@@ -176,19 +176,31 @@ private:
                                 analysis::ValueDriver const &driver)
       -> std::string;
 
-  /// One event-list entry: signal symbol, its LSP expression, and edge
-  /// kind. Non-symbol expressions (bit-selects, arithmetic) are dropped.
+  /// One clock named by an event list: the signal, the longest static
+  /// prefix expression selecting it, the bit range that prefix covers,
+  /// and the edge kind.
   struct SensitivityEntry {
     ast::ValueSymbol const *signal;
     ast::Expression const *lsp;
+    DriverBitRange bounds;
     ast::EdgeKind edgeKind;
   };
 
-  /// Per-signal sensitivity from a procedural block's event list. Empty
-  /// when the block is combinational (no timing control or any unqualified
-  /// event).
+  /// The sensitivity of a procedural block, taken from its event list.
+  struct Sensitivity {
+    /// Whether the block is edge-triggered, so that what it drives is
+    /// registered rather than combinational.
+    bool isSequential{false};
+
+    /// The clocks the event list names. An edge-triggered block has none
+    /// of these if its event expressions select no signal.
+    SmallVector<SensitivityEntry> clocks;
+  };
+
+  /// Collect a procedural block's sensitivity. Combinational for a block
+  /// with no timing control or with any unqualified event.
   static auto collectSensitivity(ast::ProceduralBlockSymbol const &symbol)
-      -> SmallVector<SensitivityEntry>;
+      -> Sensitivity;
 
   auto getVariable(ast::Symbol const &symbol, DriverBitRange bounds)
       -> NetlistNode * {
@@ -278,13 +290,12 @@ private:
                          DriverUpdate::Merge);
   }
 
-  /// Merge procedural drivers into the central tracker. Non-empty
-  /// @p sensitivity makes the block sequential: each driven range gets a
-  /// State node, with data edges from drivers and a clock edge per
-  /// sensitivity entry.
+  /// Merge procedural drivers into the central tracker. A sequential
+  /// @p sensitivity gives each driven range a State node, with data edges
+  /// from the drivers and a clock edge per sensitivity entry.
   void mergeDrivers(ast::EvalContext &evalCtx, ValueTracker const &valueTracker,
                     ValueDrivers const &valueDrivers,
-                    std::span<SensitivityEntry const> sensitivity = {});
+                    Sensitivity const &sensitivity);
 };
 
 } // namespace slang::netlist
