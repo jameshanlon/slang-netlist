@@ -173,6 +173,38 @@ endmodule
   CHECK(test.pathExists("m.sel", "m.b"));
 }
 
+TEST_CASE("Concat: conditional op with a constant condition keeps one arm",
+          "[Concat]") {
+  auto const *tree = R"(
+module m #(parameter bit P = 1)
+          (input c, d, e, f, output a, b, output g, h);
+  assign {a, b} = P ? {c, d} : {e, f};
+  assign {g, h} = !P ? {c, d} : {e, f};
+endmodule
+)";
+  NetlistTest test(tree, BuilderOptions{.resolveAssignBits = true});
+  CHECK(test.pathExists("m.c", "m.a"));
+  CHECK(test.pathExists("m.d", "m.b"));
+  CHECK_FALSE(test.pathExists("m.e", "m.a"));
+  CHECK_FALSE(test.pathExists("m.f", "m.b"));
+  CHECK(test.pathExists("m.e", "m.g"));
+  CHECK(test.pathExists("m.f", "m.h"));
+  CHECK_FALSE(test.pathExists("m.c", "m.g"));
+  CHECK_FALSE(test.pathExists("m.d", "m.h"));
+}
+
+TEST_CASE("Concat: conditional op with an X condition keeps both arms",
+          "[Concat]") {
+  auto const *tree = R"(
+module m(input c, d, output a);
+  assign a = 1'bx ? c : d;
+endmodule
+)";
+  NetlistTest test(tree, BuilderOptions{.resolveAssignBits = true});
+  CHECK(test.pathExists("m.c", "m.a"));
+  CHECK(test.pathExists("m.d", "m.a"));
+}
+
 TEST_CASE("Concat: conditional op unions across mismatched arm shapes",
           "[Concat]") {
   auto const *tree = R"(

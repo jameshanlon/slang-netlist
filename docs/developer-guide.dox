@@ -505,7 +505,9 @@ and recognises four structural kinds; everything else collapses to a single
   same selectable width and the condition has no pattern. Both arms are
   re-segmented onto a shared cut-point grid and the condition expression is
   attached as an opaque source on every unified slice so that it shows up
-  as a dependency of every bit.
+  as a dependency of every bit. A condition that folds to a constant with
+  no X bits decomposes only the selected arm, so the dead arm contributes
+  no edges.
 
 For port connections @c NetlistBuilder::buildPortSliceList builds the formal
 side from the @c Port nodes already registered for the symbol (one or more
