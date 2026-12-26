@@ -761,3 +761,97 @@ endmodule
     CHECK(combLoops.getAllLoops().empty());
   }
 }
+
+TEST_CASE("Issue 158: an increment writes its operand", "[Bugs]") {
+  // The increment reads the definition before it and replaces it, so the
+  // value it produces is what reaches later reads.
+  auto const &tree = R"(
+module m(input logic [7:0] a, output logic [7:0] y);
+  logic [7:0] t;
+  always_comb begin
+    t = a;
+    t++;
+    y = t;
+  end
+endmodule
+)";
+  NetlistTest test(tree);
+  CombLoops combLoops(test.graph);
+  CHECK(combLoops.getAllLoops().empty());
+  CHECK(test.pathExists("m.a", "m.y"));
+  // a -> (t = a) -> (t++) -> (y = t) -> y
+  auto path = test.findPath("m.a", "m.y");
+  CHECK(std::count_if(path.begin(), path.end(), [](NetlistNode const *node) {
+          return node->kind == NodeKind::Assignment;
+        }) == 3);
+}
+
+TEST_CASE("Issue 158: increments nested in an expression", "[Bugs]") {
+  // A nested increment must leave the enclosing assignment's node current, so
+  // that the enclosing assignment drives its own target.
+  auto const &tree = R"(
+module m(input logic [7:0] a, output logic [7:0] y, z);
+  logic [7:0] t;
+  always_comb begin
+    t = a;
+    y = t++;
+    z = ++t;
+  end
+endmodule
+)";
+  for (auto [resolveAssignBits, expandOperations] :
+       {std::pair{true, false}, {false, false}, {true, true}}) {
+    NetlistTest test(tree,
+                     BuilderOptions{.resolveAssignBits = resolveAssignBits,
+                                    .expandOperations = expandOperations});
+    CombLoops combLoops(test.graph);
+    CHECK(combLoops.getAllLoops().empty());
+    CHECK(test.pathExists("m.a", "m.y"));
+    CHECK(test.pathExists("m.a", "m.z"));
+    CHECK(test.getDrivers("m.y", {0, 7}).size() == 1);
+    CHECK(test.getDrivers("m.z", {0, 7}).size() == 1);
+    // a -> (t = a) -> (t++) -> (++t) -> (z = ++t) -> z
+    auto path = test.findPath("m.a", "m.z");
+    CHECK(std::count_if(path.begin(), path.end(), [](NetlistNode const *node) {
+            return node->kind == NodeKind::Assignment;
+          }) == 4);
+  }
+}
+
+TEST_CASE("Issue 158: a decrement in a branch", "[Bugs]") {
+  auto const &tree = R"(
+module m(input logic [7:0] a, input logic c, output logic [7:0] y);
+  logic [7:0] t;
+  always_comb begin
+    t = a;
+    if (c)
+      t--;
+    y = t;
+  end
+endmodule
+)";
+  NetlistTest test(tree);
+  CombLoops combLoops(test.graph);
+  CHECK(combLoops.getAllLoops().empty());
+  CHECK(test.pathExists("m.a", "m.y"));
+  CHECK(test.pathExists("m.c", "m.y"));
+}
+
+TEST_CASE("Issue 158: a static loop variable stepped by an increment",
+          "[Bugs]") {
+  auto const &tree = R"(
+module m(input logic [3:0] a, input logic [1:0] n, output logic [3:0] b);
+  integer i;
+  always_comb begin
+    b = '0;
+    for (i = 0; i < n; i++)
+      b[i] = a[i];
+  end
+endmodule
+)";
+  NetlistTest test(tree);
+  CombLoops combLoops(test.graph);
+  CHECK(combLoops.getAllLoops().empty());
+  CHECK(test.pathExists("m.a", "m.b"));
+  CHECK(test.pathExists("m.n", "m.b"));
+}

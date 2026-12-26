@@ -6,6 +6,8 @@
 
 #include "slang/ast/Expression.h"
 #include "slang/ast/ValuePath.h"
+#include "slang/ast/expressions/OperatorExpressions.h"
+#include "slang/ast/statements/MiscStatements.h"
 #include "slang/ast/symbols/ValueSymbol.h"
 #include "slang/ast/symbols/VariableSymbols.h"
 #include "slang/util/SmallVector.h"
@@ -475,6 +477,76 @@ void DataFlowAnalysis::handle(ast::AssignmentExpression const &expr) {
   // relies on the same invariant via its single createAssignment.
 }
 
+void DataFlowAnalysis::handle(ast::ExpressionStatement const &stmt) {
+  discardedExprs.push_back(&stmt.expr);
+  visitStmt(stmt);
+  discardedExprs.pop_back();
+}
+
+void DataFlowAnalysis::handle(ast::UnaryExpression const &expr) {
+  if (!ast::OpInfo::isLValue(expr.op)) {
+    visitExpr(expr);
+    return;
+  }
+
+  // A write to an automatic variable is not recorded, so neither is the
+  // node that performs it. This keeps the steps of unrolled loops out of the
+  // graph.
+  ast::ValuePath path(expr.operand(), getEvalContext());
+  auto const *root = path.rootSymbol();
+  if (root == nullptr || isAutomaticVar(*root)) {
+    visitExpr(expr);
+    return;
+  }
+
+  // The write happens on every path that reaches it; see
+  // handle(AssignmentExpression).
+  unsplit();
+
+  auto visitOperand = [&] {
+    auto guard = saveLValueFlag();
+    visit(expr.operand());
+  };
+
+  // When an enclosing expression uses the value, it reads the operand
+  // either before or after the write, and the write must not displace the
+  // enclosing node or the condition that controls it.
+  auto used = std::find(discardedExprs.begin(), discardedExprs.end(), &expr) ==
+              discardedExprs.end();
+  auto isPost = expr.op == ast::UnaryOperator::Postincrement ||
+                expr.op == ast::UnaryOperator::Postdecrement;
+  auto *previous = getState().node;
+  auto *previousCondition = getState().condition;
+  if (used && isPost) {
+    visitOperand();
+  }
+
+  auto &node = builder.nodeFactory.createAssignment(expr);
+  updateNode(&node, false);
+  visitOperand();
+  // A short-circuit operator in a selector leaves the state split; rejoin
+  // and point it back at this node before driving the operand.
+  unsplit();
+  getState().node = &node;
+
+  if (!prohibitLValue) {
+    auto savedBlocking = isBlocking;
+    isLValue = true;
+    isBlocking = true;
+    visit(expr.operand());
+    isLValue = false;
+    isBlocking = savedBlocking;
+  }
+
+  if (used) {
+    getState().node = previous;
+    getState().condition = previousCondition;
+    if (!isPost) {
+      visitOperand();
+    }
+  }
+}
+
 void DataFlowAnalysis::handle(ast::ConditionalStatement const &stmt) {
   DEBUG_PRINT("ConditionalStatement\n");
 
@@ -623,6 +695,11 @@ auto DataFlowAnalysis::isSkippedLoopVar(ast::Symbol const &symbol) const
 
 void DataFlowAnalysis::handle(ast::ForLoopStatement const &stmt) {
   DEBUG_PRINT("ForLoopStatement\n");
+
+  auto savedDiscarded = discardedExprs.size();
+  auto guard = ScopeGuard(
+      [this, savedDiscarded] { discardedExprs.resize(savedDiscarded); });
+  discardedExprs.append(stmt.steps.begin(), stmt.steps.end());
 
   // A break leaves the loop through state that slang keeps private, so such
   // a loop keeps the base handling.

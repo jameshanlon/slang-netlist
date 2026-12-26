@@ -41,8 +41,8 @@ public:
   auto createState(ast::ValueSymbol const &symbol, DriverBitRange bounds)
       -> NetlistNode &;
 
-  /// Create an assignment node.
-  auto createAssignment(ast::AssignmentExpression const &expr) -> NetlistNode &;
+  /// Create an assignment node for an expression that writes a variable.
+  auto createAssignment(ast::Expression const &expr) -> NetlistNode &;
 
   /// Create a constant-driver node.
   auto createConstant(ConstantValue value, uint64_t width,

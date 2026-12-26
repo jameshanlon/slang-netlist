@@ -80,6 +80,10 @@ struct DataFlowAnalysis
   // nested in another's operands from a statement-level one.
   unsigned assignmentDepth = 0;
 
+  // Expressions evaluated only for their side effects, such as expression
+  // statements and loop steps, whose value nothing reads.
+  SmallVector<ast::Expression const *, 4> discardedExprs;
+
   // A reference to the netlist graph under construction.
   NetlistBuilder &builder;
 
@@ -202,6 +206,12 @@ struct DataFlowAnalysis
   void handle(const ast::ProceduralAssignStatement &stmt);
 
   void handle(const ast::AssignmentExpression &expr);
+
+  /// Model an increment or decrement as an assignment that reads its operand
+  /// and writes it back.
+  void handle(const ast::UnaryExpression &expr);
+
+  void handle(const ast::ExpressionStatement &stmt);
 
   /// Legacy whole-expression assignment handler. Used both when
   /// `--resolve-assign-bits` is off and as a fallback when the bit-aligned
