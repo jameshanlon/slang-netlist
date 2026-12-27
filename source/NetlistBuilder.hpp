@@ -43,6 +43,8 @@
 
 namespace slang::netlist {
 
+struct DataFlowAnalysis;
+
 /// A class that manages construction of the netlist graph.
 class NetlistBuilder
     : public ast::ASTVisitor<NetlistBuilder, ast::VisitFlags::Expressions |
@@ -58,15 +60,12 @@ class NetlistBuilder
 
   // Symbol to bit ranges, mapping to the netlist node(s) that are driving
   // them.
-  ValueTracker driverMap{SlotGrowth::Amortised};
+  ValueTracker drivers;
 
   // Storage for the assignment expressions synthesised for net
   // declaration assignments. Only written during the sequential
   // collecting phase, but read by the parallel DFA tasks afterwards.
   BumpAllocator netInitAllocator;
-
-  // Driver maps for each symbol.
-  ValueDrivers drivers;
 
   // Track netlist nodes that represent ranges of variables.
   VariableTracker variables;
@@ -272,8 +271,8 @@ private:
   auto addPlaceholderDriver(ast::ValueSymbol const &symbol,
                             DriverBitRange bounds, NetlistNode *node) -> void {
     node->placeholder = true;
-    driverMap.addDrivers(drivers, symbol, bounds, {DriverInfo(node, nullptr)},
-                         DriverUpdate::Replace);
+    drivers.addDrivers(symbol, bounds, {DriverInfo(node, nullptr)},
+                       DriverUpdate::Replace);
   }
 
   /// Record a State node as a driver of a bit range, displacing the
@@ -281,24 +280,21 @@ private:
   /// bypassing it, while keeping drivers contributed by other blocks.
   auto supersedeDrivers(ast::ValueSymbol const &symbol, DriverBitRange bounds,
                         NetlistNode *node) -> void {
-    driverMap.addDrivers(drivers, symbol, bounds, {DriverInfo(node, nullptr)},
-                         DriverUpdate::Supersede);
+    drivers.addDrivers(symbol, bounds, {DriverInfo(node, nullptr)},
+                       DriverUpdate::Supersede);
   }
 
   /// Merge a list of drivers for the specified symbol and bit range into the
   /// central driver tracker.
   auto mergeDrivers(ast::ValueSymbol const &symbol, DriverBitRange bounds,
                     DriverList const &driverList) -> void {
-    driverMap.addDrivers(drivers, symbol, bounds, driverList,
-                         DriverUpdate::Merge);
+    drivers.addDrivers(symbol, bounds, driverList, DriverUpdate::Merge);
   }
 
   /// Merge procedural drivers into the central tracker. A sequential
   /// @p sensitivity gives each driven range a State node, with data edges
   /// from the drivers and a clock edge per sensitivity entry.
-  void mergeDrivers(ast::EvalContext &evalCtx, ValueTracker const &valueTracker,
-                    ValueDrivers const &valueDrivers,
-                    Sensitivity const &sensitivity);
+  void mergeDrivers(DataFlowAnalysis &dfa, Sensitivity const &sensitivity);
 };
 
 } // namespace slang::netlist

@@ -23,7 +23,8 @@ public:
   using Handle = std::uint32_t;
 
   ExternalManager() = default;
-  auto operator=(ExternalManager &&) -> ExternalManager & = default;
+  ExternalManager(ExternalManager &&) noexcept = default;
+  auto operator=(ExternalManager &&) noexcept -> ExternalManager & = default;
   ~ExternalManager() = default;
 
   /// Deep-copy constructor

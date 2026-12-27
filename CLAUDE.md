@@ -79,8 +79,10 @@ Generated documentation lives in `docs/`: `user-guide.dox` covers CLI usage, `de
 - `PortConnectionHandler`: handles port-connection wiring; owns the slice allocator and `CutRegistry` that propagates concat-shaped actuals' bit boundaries down to formal ports
 - `PendingRvalueQueue`: accumulates the work deferred out of Phase 2 — pending R-values and variable hookups — thread-local per task to avoid contention, then resolves both into edges in Phase 4
 - `CanonicalBodyResolver`: redirects driver queries for non-canonical instance bodies to their canonical counterparts, since slang's `AnalysisManager` stores drivers only against canonical bodies
-- `ValueTracker` / `VariableTracker`: interval-map-based structures that track which netlist nodes drive which bit ranges of each symbol
-- `DriverMap` / `CutRegistry`: interval-map-keyed driver lookup and the per-symbol cut-point set used by the bit-aligned path
+- `DriverMap`: the driven bit ranges of one value and the drivers of each; owns its interval storage, has no AST dependency, and implements how overlapping writes split and combine (`addDrivers`)
+- `ValueTracker`: the design-wide `DriverMap` per value symbol, shared by concurrent Phase 2 tasks; only adds symbol slotting and locking. The per-block DFA uses the single-threaded `SymbolSlots` instead, with a `DriverMap` vector in each analysis state
+- `VariableTracker`: interval-map-based tracking of which netlist nodes stand for which bit ranges of each variable
+- `CutRegistry`: the per-symbol cut-point set used by the bit-aligned path
 - `BitSlice` / `BitSliceList`: decomposition of an expression into contiguous bit slices with named sources; consumed by `alignSegments` for bit-aligned dependency resolution
 - `ExternalManager<T>`: handle-based allocator used because `IntervalMap` values must be trivially copyable
 

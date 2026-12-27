@@ -8,6 +8,7 @@ add_library(
   NetlistBuilder.cpp
   NetlistGraph.cpp
   DataFlowAnalysis.cpp
+  DriverMap.cpp
   NetlistSerializer.cpp
   NodeFactory.cpp
   OperationLowering.cpp

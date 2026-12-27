@@ -2,7 +2,7 @@
 
 #include "DriverMap.hpp"
 #include "IntervalMapUtils.hpp"
-#include "ValueTracker.hpp"
+#include "SymbolSlots.hpp"
 
 #include "netlist/Debug.hpp"
 
@@ -67,9 +67,9 @@ struct DataFlowAnalysis
 
   analysis::AnalysisManager &analysisManager;
 
-  // ValueSymbol to bit ranges mapping to the netlist node(s) that are driving
-  // them.
-  ValueTracker valueTracker{SlotGrowth::Exact};
+  // Slot numbers indexing each state's driver maps. A state's vector only
+  // grows to fit the slots written in it.
+  SymbolSlots slots;
 
   // Track attributes of the current assignment expression.
   bool isLValue = false;
@@ -134,6 +134,10 @@ struct DataFlowAnalysis
   //===---------------------------------------------------------===//
   // L- and R-value handling.
   //===---------------------------------------------------------===//
+
+  /// Record @p driverList for @p bounds of @p symbol in the current state.
+  void addDrivers(ast::ValueSymbol const &symbol, DriverBitRange bounds,
+                  DriverList const &driverList, DriverUpdate mode);
 
   void handleRvalue(ast::ValueSymbol const &symbol, ast::Expression const &lsp,
                     DriverBitRange bounds);
