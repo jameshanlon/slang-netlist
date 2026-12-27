@@ -17,6 +17,9 @@ Bug fixes:
   combinational loops. Such a loop is now walked once, and reads of its loop
   variables are no longer recorded. A loop broken out of with `break` keeps
   the earlier behaviour.
+* Record the sensitivity of a block clocked through a modport port, such as
+  `always_ff @(posedge b.clk)`. The clock was looked up on the port rather
+  than on the interface variable it refers to, so the flop had no clock edge.
 
 ## [v0.14.0]
 
