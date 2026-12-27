@@ -84,6 +84,10 @@ struct DataFlowAnalysis
   // statements and loop steps, whose value nothing reads.
   SmallVector<ast::Expression const *, 4> discardedExprs;
 
+  // The target of the innermost compound assignment whose right-hand side is
+  // being visited, which that side reads implicitly.
+  ast::Expression const *compoundTarget = nullptr;
+
   // A reference to the netlist graph under construction.
   NetlistBuilder &builder;
 
@@ -212,6 +216,9 @@ struct DataFlowAnalysis
   void handle(const ast::UnaryExpression &expr);
 
   void handle(const ast::ExpressionStatement &stmt);
+
+  /// Read the target of the enclosing compound assignment.
+  void handle(const ast::LValueReferenceExpression &expr);
 
   /// Legacy whole-expression assignment handler. Used both when
   /// `--resolve-assign-bits` is off and as a fallback when the bit-aligned

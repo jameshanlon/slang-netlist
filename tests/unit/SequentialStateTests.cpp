@@ -578,3 +578,53 @@ endmodule
   }
   CHECK(paths == std::set<std::string>{"m.clk", "m.rsts"});
 }
+
+TEST_CASE("Sensitivity: a clock and reset reached through a modport port",
+          "[SequentialState][Sensitivity][Interface]") {
+  auto const &tree = R"(
+interface bus_if;
+  logic clk;
+  logic [1:0] rsts;
+  modport mp (input clk, input rsts);
+endinterface
+
+module sub(bus_if.mp b, input logic a, output logic o);
+  always_ff @(posedge b.clk or negedge b.rsts[1])
+    if (!b.rsts[1]) o <= '0;
+    else            o <= a;
+endmodule
+
+module top(input logic clk, input logic [1:0] rsts, input logic a,
+           output logic o);
+  bus_if bus();
+  assign bus.clk = clk;
+  assign bus.rsts = rsts;
+  sub u(.b(bus), .a(a), .o(o));
+endmodule
+)";
+  const NetlistTest test(tree);
+
+  NetlistNode *state = nullptr;
+  for (auto const &node : test.graph) {
+    if (node->kind == NodeKind::State) {
+      REQUIRE(state == nullptr);
+      state = node.get();
+    }
+  }
+  REQUIRE(state != nullptr);
+
+  // As for any r-value read through a modport, both the interface variable and
+  // the assignment driving it are sources.
+  std::set<std::pair<std::string, ast::EdgeKind>> found;
+  for (auto const &s : test.graph.getSensitivity(*state)) {
+    auto path = s.source->getHierarchicalPath();
+    found.emplace(path ? std::string(*path) : "assignment", s.edgeKind);
+  }
+  CHECK(found == std::set<std::pair<std::string, ast::EdgeKind>>{
+                 {"top.bus.clk", ast::EdgeKind::PosEdge},
+                 {"assignment", ast::EdgeKind::PosEdge},
+                 {"top.bus.rsts", ast::EdgeKind::NegEdge},
+                 {"assignment", ast::EdgeKind::NegEdge}});
+  CHECK(test.pathExists("top.clk", "top.o"));
+  CHECK(test.pathExists("top.rsts", "top.o"));
+}

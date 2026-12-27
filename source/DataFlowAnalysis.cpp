@@ -345,14 +345,17 @@ void DataFlowAnalysis::handle(ast::AssignmentExpression const &expr) {
   // current: the enclosing assignment still has to attribute its reads and
   // its target. A statement-level assignment does leave its node current, so
   // that control-flow joins can connect to it.
-  auto guard = ScopeGuard(
-      [this, previous = getState().node, nested = assignmentDepth > 0] {
-        assignmentDepth--;
-        if (nested) {
-          getState().node = previous;
-        }
-      });
+  auto guard = ScopeGuard([this, previous = getState().node,
+                           nested = assignmentDepth > 0,
+                           previousTarget = compoundTarget] {
+    assignmentDepth--;
+    compoundTarget = previousTarget;
+    if (nested) {
+      getState().node = previous;
+    }
+  });
   assignmentDepth++;
+  compoundTarget = expr.isCompound() ? &expr.left() : nullptr;
 
   if (!builder.options.resolveAssignBits) {
     handleAssignmentLegacy(expr);
@@ -545,6 +548,19 @@ void DataFlowAnalysis::handle(ast::UnaryExpression const &expr) {
     if (!isPost) {
       visitRvalue(operand);
     }
+  }
+}
+
+void DataFlowAnalysis::handle(ast::LValueReferenceExpression const &) {
+  // A compound assignment's right-hand side stands for its target with this
+  // placeholder, so the target's current value is read here. Its selectors
+  // are evaluated once, when the target is driven.
+  if (compoundTarget != nullptr) {
+    auto guard = saveLValueFlag();
+    ast::ValuePath::visitPaths(
+        *compoundTarget, getEvalContext(),
+        [this](ast::ValuePath const &path) { noteReference(path); },
+        /*skipSelectors=*/true);
   }
 }
 

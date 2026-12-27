@@ -251,10 +251,13 @@ private:
 
   /// Add an R-value to a pending list to be processed once all drivers have
   /// been visited. Every r-value, including one reached via a modport, is
-  /// enqueued onto `pendingQueue` for Phase 4 resolution.
+  /// enqueued onto `pendingQueue` for Phase 4 resolution. @p edgeKind is
+  /// forwarded to the resolved edge; it is `None` for ordinary r-values and
+  /// the event's edge for procedural-block sensitivity signals.
   void addRvalue(ast::EvalContext &evalCtx, ast::ValueSymbol const &symbol,
                  ast::Expression const &lsp, DriverBitRange bounds,
-                 NetlistNode *node);
+                 NetlistNode *node,
+                 ast::EdgeKind edgeKind = ast::EdgeKind::None);
 
   /// If the specified symbol has an output port back reference, then connect
   /// the drivers to the port node. This is called when merging driver into

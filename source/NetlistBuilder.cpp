@@ -288,7 +288,8 @@ auto NetlistBuilder::merge(NetlistNode &a, NetlistNode &b) -> NetlistNode & {
 void NetlistBuilder::addRvalue(ast::EvalContext &evalCtx,
                                ast::ValueSymbol const &symbol,
                                ast::Expression const &lsp,
-                               DriverBitRange bounds, NetlistNode *node) {
+                               DriverBitRange bounds, NetlistNode *node,
+                               ast::EdgeKind edgeKind) {
 
   // For rvalues that are via a modport port, resolve the interface variables
   // they are driven from and defer each one to the pending-rvalue queue,
@@ -297,12 +298,12 @@ void NetlistBuilder::addRvalue(ast::EvalContext &evalCtx,
   if (symbol.kind == ast::SymbolKind::ModportPort && node != nullptr) {
     for (auto &var : resolveInterfaceRef(
              evalCtx, symbol.as<ast::ModportPortSymbol>(), lsp)) {
-      pendingQueue.enqueue(var.symbol, lsp, var.bounds, node);
+      pendingQueue.enqueue(var.symbol, lsp, var.bounds, node, edgeKind);
     }
     return;
   }
 
-  pendingQueue.enqueue(symbol, lsp, bounds, node);
+  pendingQueue.enqueue(symbol, lsp, bounds, node, edgeKind);
 }
 
 void NetlistBuilder::hookupOutputPort(ast::ValueSymbol const &symbol,
@@ -402,11 +403,12 @@ void NetlistBuilder::mergeDrivers(ast::EvalContext &evalCtx,
         }
 
         // Route each clock through the pending-rvalue resolver so input
-        // ports, internal wires, named gated clocks, and clock dividers
-        // all hook up via the same driver-walk used for ordinary r-values.
+        // ports, internal wires, named gated clocks, clock dividers and
+        // interface signals reached through a modport all hook up via the
+        // same driver-walk used for ordinary r-values.
         for (auto const &entry : sensitivity.clocks) {
-          pendingQueue.enqueue(*entry.signal, *entry.lsp, entry.bounds,
-                               &stateNode, entry.edgeKind);
+          addRvalue(evalCtx, *entry.signal, *entry.lsp, entry.bounds,
+                    &stateNode, entry.edgeKind);
         }
 
         // The State supersedes the declaration placeholder for this range,
