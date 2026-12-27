@@ -2,7 +2,7 @@
 
 #include "DriverMap.hpp"
 #include "IntervalMapUtils.hpp"
-#include "ValueTracker.hpp"
+#include "SymbolSlots.hpp"
 
 #include "netlist/Debug.hpp"
 

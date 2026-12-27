@@ -9,7 +9,6 @@
 #include "slang/util/IntervalMap.h"
 
 #include <cstdint>
-#include <fmt/format.h>
 #include <memory>
 #include <string>
 #include <unordered_set>
@@ -57,8 +56,8 @@ enum class DriverUpdate {
 /// The driven ranges of one value and the drivers of each.
 ///
 /// Intervals are non-overlapping and each owns its own driver list. The map
-/// owns the storage for its intervals, so it can be moved and cloned freely
-/// and is independent of the AST.
+/// owns the storage for its intervals and is independent of the AST. Clones
+/// share that storage, so a map and its clones must stay on one thread.
 class DriverMap {
 public:
   using Handle = ExternalManager<DriverList>::Handle;
@@ -77,19 +76,13 @@ public:
   /// overlaps @p bounds, in ascending order.
   template <typename F>
   void forEachInterval(DriverBitRange bounds, F &&fn) const {
-    for (auto it = find(bounds); it != end(); ++it) {
-      auto itBounds = it.bounds();
-      fn(DriverBitRange{itBounds.first, itBounds.second}, getDriverList(*it));
-    }
+    visitFrom(find(bounds), fn);
   }
 
   /// Invoke @p fn with the bounds and driver list of every interval, in
   /// ascending order.
   template <typename F> void forEachInterval(F &&fn) const {
-    for (auto it = begin(); it != end(); ++it) {
-      auto itBounds = it.bounds();
-      fn(DriverBitRange{itBounds.first, itBounds.second}, getDriverList(*it));
-    }
+    visitFrom(begin(), fn);
   }
 
   /// The driven intervals, mapped to driver list handles.
@@ -131,7 +124,7 @@ private:
   };
 
   /// Made on first use, so that an empty map allocates nothing.
-  std::unique_ptr<Storage> storage;
+  std::shared_ptr<Storage> storage;
   IntervalMapType driverIntervals;
   ExternalManager<DriverList> driverLists;
 
@@ -154,6 +147,16 @@ private:
   void erase(typename IntervalMapType::overlap_iterator it) {
     driverIntervals.erase(std::move(it), allocator());
   }
+
+  template <typename It, typename F> void visitFrom(It it, F &fn) const {
+    for (; it != end(); ++it) {
+      auto itBounds = it.bounds();
+      fn(DriverBitRange{itBounds.first, itBounds.second}, getDriverList(*it));
+    }
+  }
+
+  /// Split the interval containing @p point so that one begins there.
+  void splitAt(int32_t point);
 
   void stripPlaceholders(DriverBitRange bounds);
 };

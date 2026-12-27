@@ -357,10 +357,9 @@ void NetlistBuilder::mergeDrivers(DataFlowAnalysis &dfa,
 
   auto &evalCtx = dfa.getEvalContext();
   auto const &valueDrivers = dfa.getState().valueDrivers;
-  auto const &symbols = dfa.slots.getSymbols();
 
-  for (size_t index = 0; index < valueDrivers.size(); ++index) {
-    auto const *symbol = symbols[index];
+  for (uint32_t index = 0; index < valueDrivers.size(); ++index) {
+    auto const *symbol = &dfa.slots.getSymbol(index);
     DEBUG_PRINT("Symbol {} at index={}\n", symbol->name, index);
 
     // Merge all of the driver intervals for the symbol into the global map.
@@ -370,7 +369,7 @@ void NetlistBuilder::mergeDrivers(DataFlowAnalysis &dfa,
       DEBUG_PRINT("Merging driver interval {}\n", toString(it.bounds()));
 
       auto const &driverList = valueDrivers[index].getDriverList(*it);
-      auto const &valueSymbol = symbol->as<ast::ValueSymbol>();
+      auto const &valueSymbol = *symbol;
 
       if (!sensitivity.isSequential) {
 

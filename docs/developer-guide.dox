@@ -354,9 +354,9 @@ Thread safety is achieved through several mechanisms:
   pending R-values by target node, so that pairing arises whenever two blocks
   each read what the other writes.
 - @c ValueTracker and @c VariableTracker use per-slot locking, so updates to
-  distinct symbols do not contend. A @c ValueTracker's slot vector sits
-  behind a reader-writer lock because growing it can reallocate, so it grows
-  by at least double rather than taking exclusive access once per symbol.
+  distinct symbols do not contend. A @c ValueTracker keeps each symbol's
+  slot on the heap, so a slot found in its concurrent map stays valid while
+  other threads add symbols.
 - Pending R-values and variable hookups are accumulated in thread-local
   @c DeferredGraphWork buffers during Phase 2 and merged sequentially in
   Phase 3, so no mutex is required around either queue.

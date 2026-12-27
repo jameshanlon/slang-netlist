@@ -19,7 +19,7 @@ auto isPlaceholder(DriverInfo const &driver) -> bool {
 
 auto DriverMap::allocator() -> AllocatorType & {
   if (!storage) {
-    storage = std::make_unique<Storage>();
+    storage = std::make_shared<Storage>();
   }
   return storage->pool;
 }
@@ -27,10 +27,23 @@ auto DriverMap::allocator() -> AllocatorType & {
 auto DriverMap::clone() const -> DriverMap {
   DriverMap result;
   if (!empty()) {
+    result.storage = storage;
     result.driverIntervals = driverIntervals.clone(result.allocator());
     result.driverLists = driverLists.clone();
   }
   return result;
+}
+
+void DriverMap::splitAt(int32_t point) {
+  auto it = find(DriverBitRange{point, point});
+  if (it == end() || it.bounds().first == point) {
+    return;
+  }
+  auto [lower, upper] = it.bounds();
+  auto handle = *it;
+  erase(it);
+  insert(DriverBitRange{lower, point - 1}, handle);
+  insert(DriverBitRange{point, upper}, addDriverList(getDriverList(handle)));
 }
 
 /// Drop the declaration placeholder from every interval overlapping @p
@@ -66,7 +79,8 @@ void DriverMap::addDrivers(DriverBitRange bounds, DriverList const &drivers,
   // map is split at the edges of the range beforehand, so that only the
   // placeholders inside it are dropped.
   if (mode == DriverUpdate::Supersede) {
-    addDrivers(bounds, {}, DriverUpdate::Merge);
+    splitAt(bounds.lower());
+    splitAt(bounds.upper() + 1);
     stripPlaceholders(bounds);
   }
 
