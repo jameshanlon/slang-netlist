@@ -1,7 +1,6 @@
 #pragma once
 
 #include "DriverMap.hpp"
-#include "IntervalMapUtils.hpp"
 #include "SymbolSlots.hpp"
 
 #include "netlist/Debug.hpp"
@@ -104,10 +103,6 @@ struct DataFlowAnalysis
   // Reads of them are not recorded as dependencies. Automatic ones are
   // skipped in any case.
   SmallVector<ast::Symbol const *, 2> skippedLoopVars;
-
-  // Allocator reused across every handleRvalue() invocation within the DFA.
-  BumpAllocator rvalueAllocator;
-  DriverMap::AllocatorType rvalueMapAllocator{rvalueAllocator};
 
   // Allocator reused across every BitSliceList::build() invocation within
   // the DFA, for the bit-aligned AssignmentExpression path.

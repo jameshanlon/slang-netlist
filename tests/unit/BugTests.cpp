@@ -1000,3 +1000,26 @@ endmodule
     CHECK(test.pathExists("m.b", "m.z"));
   }
 }
+
+TEST_CASE("Issue 165: a gap between definitions comes from outside the block",
+          "[Bugs]") {
+  auto const &tree = R"(
+module m(input logic [1:0] a, input logic [1:0] b, input logic [1:0] c,
+         output logic [5:0] z);
+  logic [5:0] p;
+  assign p[3:2] = b;
+  always_comb begin
+    p[5:4] = a;
+    p[1:0] = c;
+    z = p;
+  end
+endmodule
+)";
+  for (auto resolveAssignBits : {false, true}) {
+    BuilderOptions options{.resolveAssignBits = resolveAssignBits};
+    NetlistTest test(tree, options);
+    CHECK(test.pathExists("m.a", "m.z"));
+    CHECK(test.pathExists("m.b", "m.z"));
+    CHECK(test.pathExists("m.c", "m.z"));
+  }
+}
