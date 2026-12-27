@@ -18,15 +18,32 @@ auto isPlaceholder(DriverInfo const &driver) -> bool {
 } // namespace
 
 void DriverMap::makeUnique() {
-  if (contents && contents.use_count() == 1) {
+  if (!contents) {
+    contents = std::make_shared<Contents>(std::make_shared<Storage>());
     return;
   }
-  auto unique = std::make_shared<Contents>();
-  if (contents) {
-    unique->intervals = contents->intervals.clone(unique->pool);
-    unique->lists = contents->lists.clone();
+  if (contents.use_count() == 1) {
+    return;
   }
+  auto unique = std::make_shared<Contents>(contents->storage);
+  unique->intervals = contents->intervals.clone(unique->storage->pool);
+  unique->lists = contents->lists.clone();
   contents = std::move(unique);
+}
+
+void DriverMap::merge(DriverMap const &other) {
+  // Maps that share contents already hold the same drivers, and an empty map
+  // merges to a copy of the other.
+  if (contents == other.contents) {
+    return;
+  }
+  if (empty()) {
+    *this = other;
+    return;
+  }
+  other.forEachInterval([&](DriverBitRange bounds, DriverList const &drivers) {
+    addDrivers(bounds, drivers, DriverUpdate::Merge);
+  });
 }
 
 void DriverMap::splitAt(int32_t point) {

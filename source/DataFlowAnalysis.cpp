@@ -789,21 +789,7 @@ auto DataFlowAnalysis::mergeStates(AnalysisState &result,
     result.valueDrivers.resize(other.valueDrivers.size());
   }
   for (size_t i = 0; i < other.valueDrivers.size(); i++) {
-    auto &target = result.valueDrivers[i];
-    auto const &source = other.valueDrivers[i];
-    // A map that neither path has written since they forked merges to
-    // itself, and an empty one merges to a copy of the other.
-    if (target.sharesContents(source)) {
-      continue;
-    }
-    if (target.empty()) {
-      target = source.clone();
-      continue;
-    }
-    source.forEachInterval(
-        [&](DriverBitRange bounds, DriverList const &driverList) {
-          target.addDrivers(bounds, driverList, DriverUpdate::Merge);
-        });
+    result.valueDrivers[i].merge(other.valueDrivers[i]);
   }
 
   // Combine the node pointers of two paths. A node both paths reached is kept
@@ -863,10 +849,7 @@ auto DataFlowAnalysis::copyState(AnalysisState const &source) -> AnalysisState {
   result.reachable = source.reachable;
   result.node = source.node;
   result.condition = source.condition;
-  result.valueDrivers.reserve(source.valueDrivers.size());
-  for (const auto &definition : source.valueDrivers) {
-    result.valueDrivers.emplace_back(definition.clone());
-  }
+  result.valueDrivers = source.valueDrivers;
   return result;
 }
 

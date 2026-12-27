@@ -56,29 +56,24 @@ enum class DriverUpdate {
 /// The driven ranges of one value and the drivers of each.
 ///
 /// Intervals are non-overlapping and each owns its own driver list. The map
-/// owns the storage for its intervals and is independent of the AST. Clones
+/// owns the storage for its intervals and is independent of the AST. Copies
 /// share their contents until one of them is written, so a branch of the flow
-/// analysis only pays for the values it drives.
+/// analysis only pays for the values it drives. Copies also share the storage
+/// their intervals are allocated from, so a map and its copies must stay on
+/// one thread.
 class DriverMap {
 public:
   using Handle = ExternalManager<DriverList>::Handle;
   using IntervalMapType = IntervalMap<int32_t, Handle>;
   using AllocatorType = IntervalMapType::allocator_type;
 
-  /// Create a copy of this map that is independent of it once either is
-  /// written.
-  [[nodiscard]] auto clone() const -> DriverMap { return *this; }
-
-  /// Check whether this map and @p other are clones that neither has
-  /// written since, and so hold the same intervals and drivers.
-  [[nodiscard]] auto sharesContents(DriverMap const &other) const -> bool {
-    return contents == other.contents;
-  }
-
   /// Record @p drivers for @p bounds, combining them with any already
   /// recorded for overlapping ranges as directed by @p mode.
   void addDrivers(DriverBitRange bounds, DriverList const &drivers,
                   DriverUpdate mode);
+
+  /// Add the drivers of every range of @p other to those of this map.
+  void merge(DriverMap const &other);
 
   /// Invoke @p fn with the bounds and driver list of each interval that
   /// overlaps @p bounds, in ascending order.
@@ -121,20 +116,33 @@ public:
   }
 
   /// Check whether no range is driven.
-  [[nodiscard]] auto empty() const -> bool { return intervals().empty(); }
+  [[nodiscard]] auto empty() const -> bool {
+    return !contents || contents->intervals.empty();
+  }
 
   /// Render the intervals and their driver counts for debugging output.
   [[nodiscard]] auto dump() const -> std::string;
 
 private:
-  /// The intervals, their driver lists and the storage the intervals are
-  /// allocated from. The pool allocator refers to the bump allocator, so the
-  /// whole is kept at a stable address.
-  struct Contents {
+  /// Interval storage. The pool allocator refers to the bump allocator, so
+  /// the pair is kept at a stable address.
+  struct Storage {
     BumpAllocator bump;
     AllocatorType pool{bump};
+  };
+
+  /// The intervals and their driver lists, which hand their interval nodes
+  /// back to the shared storage once no map holds them.
+  struct Contents {
+    std::shared_ptr<Storage> storage;
     IntervalMapType intervals;
     ExternalManager<DriverList> lists;
+
+    explicit Contents(std::shared_ptr<Storage> storage)
+        : storage(std::move(storage)) {}
+    Contents(Contents const &) = delete;
+    auto operator=(Contents const &) -> Contents & = delete;
+    ~Contents() { intervals.clear(storage->pool); }
   };
 
   /// Null until the first write, so that an empty map allocates nothing.
@@ -155,11 +163,12 @@ private:
   }
 
   void insert(DriverBitRange bounds, Handle handle) {
-    contents->intervals.insert(bounds.toPair(), handle, contents->pool);
+    contents->intervals.insert(bounds.toPair(), handle,
+                               contents->storage->pool);
   }
 
   void erase(typename IntervalMapType::overlap_iterator it) {
-    contents->intervals.erase(std::move(it), contents->pool);
+    contents->intervals.erase(std::move(it), contents->storage->pool);
   }
 
   template <typename It, typename F> void visitFrom(It it, F &fn) const {
