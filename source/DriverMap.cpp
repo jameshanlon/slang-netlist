@@ -17,21 +17,16 @@ auto isPlaceholder(DriverInfo const &driver) -> bool {
 
 } // namespace
 
-auto DriverMap::allocator() -> AllocatorType & {
-  if (!storage) {
-    storage = std::make_shared<Storage>();
+void DriverMap::makeUnique() {
+  if (contents && contents.use_count() == 1) {
+    return;
   }
-  return storage->pool;
-}
-
-auto DriverMap::clone() const -> DriverMap {
-  DriverMap result;
-  if (!empty()) {
-    result.storage = storage;
-    result.driverIntervals = driverIntervals.clone(result.allocator());
-    result.driverLists = driverLists.clone();
+  auto unique = std::make_shared<Contents>();
+  if (contents) {
+    unique->intervals = contents->intervals.clone(unique->pool);
+    unique->lists = contents->lists.clone();
   }
-  return result;
+  contents = std::move(unique);
 }
 
 void DriverMap::splitAt(int32_t point) {
@@ -59,6 +54,8 @@ void DriverMap::stripPlaceholders(DriverBitRange bounds) {
 
 void DriverMap::addDrivers(DriverBitRange bounds, DriverList const &drivers,
                            DriverUpdate mode) {
+
+  makeUnique();
 
   bool const replace = mode == DriverUpdate::Replace;
 
@@ -88,8 +85,8 @@ void DriverMap::addDrivers(DriverBitRange bounds, DriverList const &drivers,
   // incoming drivers on their own when replacing, otherwise those drivers
   // combined with the ones already recorded there.
   auto derive = [&](Handle handle) {
-    auto newHandle =
-        replace ? driverLists.allocate() : addDriverList(getDriverList(handle));
+    auto newHandle = replace ? contents->lists.allocate()
+                             : addDriverList(getDriverList(handle));
     combine(getDriverList(newHandle));
     return newHandle;
   };
@@ -162,7 +159,7 @@ void DriverMap::addDrivers(DriverBitRange bounds, DriverList const &drivers,
 
       if (replace) {
         erase(it);
-        driverLists.erase(existingHandle);
+        contents->lists.erase(existingHandle);
         it = find(bounds);
         DEBUG_PRINT("Erased existing definition\n");
         continue;

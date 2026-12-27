@@ -266,3 +266,16 @@ TEST_CASE("DriverMap clone of an empty map is empty", "[DriverMap]") {
   DriverMap map;
   CHECK(map.clone().empty());
 }
+
+TEST_CASE("DriverMap clone shares contents until written", "[DriverMap]") {
+  Fixture fixture;
+  DriverMap map;
+  fixture.apply(map, {{7, 0}, {A}, R});
+
+  auto cloned = map.clone();
+  CHECK(cloned.sharesContents(map));
+
+  fixture.apply(cloned, {{3, 0}, {B}, R});
+  CHECK_FALSE(cloned.sharesContents(map));
+  CHECK(fixture.snapshot(map) == std::vector<Interval>{{{0, 7}, {A}}});
+}

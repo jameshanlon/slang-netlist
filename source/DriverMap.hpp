@@ -57,15 +57,23 @@ enum class DriverUpdate {
 ///
 /// Intervals are non-overlapping and each owns its own driver list. The map
 /// owns the storage for its intervals and is independent of the AST. Clones
-/// share that storage, so a map and its clones must stay on one thread.
+/// share their contents until one of them is written, so a branch of the flow
+/// analysis only pays for the values it drives.
 class DriverMap {
 public:
   using Handle = ExternalManager<DriverList>::Handle;
   using IntervalMapType = IntervalMap<int32_t, Handle>;
   using AllocatorType = IntervalMapType::allocator_type;
 
-  /// Create a deep copy of this map with storage of its own.
-  [[nodiscard]] auto clone() const -> DriverMap;
+  /// Create a copy of this map that is independent of it once either is
+  /// written.
+  [[nodiscard]] auto clone() const -> DriverMap { return *this; }
+
+  /// Check whether this map and @p other are clones that neither has
+  /// written since, and so hold the same intervals and drivers.
+  [[nodiscard]] auto sharesContents(DriverMap const &other) const -> bool {
+    return contents == other.contents;
+  }
 
   /// Record @p drivers for @p bounds, combining them with any already
   /// recorded for overlapping ranges as directed by @p mode.
@@ -86,66 +94,72 @@ public:
   }
 
   /// The driven intervals, mapped to driver list handles.
-  auto intervals() const -> IntervalMapType const & { return driverIntervals; }
+  auto intervals() const -> IntervalMapType const & {
+    static IntervalMapType const none;
+    return contents ? contents->intervals : none;
+  }
 
   /// Return an iterator to all intervals that overlap the specified bounds.
   auto find(DriverBitRange bounds) const ->
       typename IntervalMapType::overlap_iterator {
-    return driverIntervals.find(bounds.toPair());
+    return intervals().find(bounds.toPair());
   }
 
   /// Return an iterator to the first interval.
   auto begin() const -> typename IntervalMapType::const_iterator {
-    return driverIntervals.begin();
+    return intervals().begin();
   }
 
   /// Return an iterator past the last interval.
   auto end() const -> typename IntervalMapType::const_iterator {
-    return driverIntervals.end();
+    return intervals().end();
   }
 
   /// Get the driver list for the specified handle.
   auto getDriverList(Handle handle) const -> DriverList const & {
-    return driverLists.get(handle);
+    return contents->lists.get(handle);
   }
 
   /// Check whether no range is driven.
-  [[nodiscard]] auto empty() const -> bool { return driverIntervals.empty(); }
+  [[nodiscard]] auto empty() const -> bool { return intervals().empty(); }
 
   /// Render the intervals and their driver counts for debugging output.
   [[nodiscard]] auto dump() const -> std::string;
 
 private:
-  /// Interval storage. The pool allocator refers to the bump allocator, so
-  /// the pair is kept at a stable address.
-  struct Storage {
+  /// The intervals, their driver lists and the storage the intervals are
+  /// allocated from. The pool allocator refers to the bump allocator, so the
+  /// whole is kept at a stable address.
+  struct Contents {
     BumpAllocator bump;
     AllocatorType pool{bump};
+    IntervalMapType intervals;
+    ExternalManager<DriverList> lists;
   };
 
-  /// Made on first use, so that an empty map allocates nothing.
-  std::shared_ptr<Storage> storage;
-  IntervalMapType driverIntervals;
-  ExternalManager<DriverList> driverLists;
+  /// Null until the first write, so that an empty map allocates nothing.
+  std::shared_ptr<Contents> contents;
 
-  auto allocator() -> AllocatorType &;
+  /// Give this map contents of its own, copying any it shares, so that they
+  /// can be written.
+  void makeUnique();
 
   auto getDriverList(Handle handle) -> DriverList & {
-    return driverLists.get(handle);
+    return contents->lists.get(handle);
   }
 
   auto addDriverList(DriverList const &list) -> Handle {
-    auto handle = driverLists.allocate();
-    driverLists.get(handle) = list;
+    auto handle = contents->lists.allocate();
+    contents->lists.get(handle) = list;
     return handle;
   }
 
   void insert(DriverBitRange bounds, Handle handle) {
-    driverIntervals.insert(bounds.toPair(), handle, allocator());
+    contents->intervals.insert(bounds.toPair(), handle, contents->pool);
   }
 
   void erase(typename IntervalMapType::overlap_iterator it) {
-    driverIntervals.erase(std::move(it), allocator());
+    contents->intervals.erase(std::move(it), contents->pool);
   }
 
   template <typename It, typename F> void visitFrom(It it, F &fn) const {

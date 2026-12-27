@@ -789,10 +789,20 @@ auto DataFlowAnalysis::mergeStates(AnalysisState &result,
     result.valueDrivers.resize(other.valueDrivers.size());
   }
   for (size_t i = 0; i < other.valueDrivers.size(); i++) {
-    other.valueDrivers[i].forEachInterval(
+    auto &target = result.valueDrivers[i];
+    auto const &source = other.valueDrivers[i];
+    // A map that neither path has written since they forked merges to
+    // itself, and an empty one merges to a copy of the other.
+    if (target.sharesContents(source)) {
+      continue;
+    }
+    if (target.empty()) {
+      target = source.clone();
+      continue;
+    }
+    source.forEachInterval(
         [&](DriverBitRange bounds, DriverList const &driverList) {
-          result.valueDrivers[i].addDrivers(bounds, driverList,
-                                            DriverUpdate::Merge);
+          target.addDrivers(bounds, driverList, DriverUpdate::Merge);
         });
   }
 
