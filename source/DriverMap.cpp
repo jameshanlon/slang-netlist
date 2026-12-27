@@ -62,8 +62,11 @@ void DriverMap::addDrivers(DriverBitRange bounds, DriverList const &drivers,
   DEBUG_PRINT("Add driver range {}\n", toString(bounds));
 
   // A superseding driver stands in for the declaration placeholder, so
-  // drop that first and then fold the driver in as an ordinary merge.
+  // drop that first and then fold the driver in as an ordinary merge. The
+  // map is split at the edges of the range beforehand, so that only the
+  // placeholders inside it are dropped.
   if (mode == DriverUpdate::Supersede) {
+    addDrivers(bounds, {}, DriverUpdate::Merge);
     stripPlaceholders(bounds);
   }
 
