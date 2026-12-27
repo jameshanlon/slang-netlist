@@ -75,11 +75,22 @@ void DataFlowAnalysis::processNonBlockingLvalues() {
   for (auto &pending : pendingLValues) {
     DEBUG_PRINT("Processing pending non-blocking L-value: {}{}\n",
                 pending.symbol->name, toString(pending.bounds));
-    valueTracker.addDrivers(
-        getState().valueDrivers, *pending.symbol, pending.bounds,
-        {DriverInfo(pending.node, pending.lsp)}, pending.mode);
+    addDrivers(*pending.symbol, pending.bounds,
+               {DriverInfo(pending.node, pending.lsp)}, pending.mode);
   }
   pendingLValues.clear();
+}
+
+void DataFlowAnalysis::addDrivers(ast::ValueSymbol const &symbol,
+                                  DriverBitRange bounds,
+                                  DriverList const &driverList,
+                                  DriverUpdate mode) {
+  auto slot = slots.getOrAdd(symbol);
+  auto &drivers = getState().valueDrivers;
+  if (slot >= drivers.size()) {
+    drivers.resize(slot + 1);
+  }
+  drivers[slot].addDrivers(bounds, driverList, mode);
 }
 
 void DataFlowAnalysis::handleRvalue(ast::ValueSymbol const &symbol,
@@ -88,16 +99,13 @@ void DataFlowAnalysis::handleRvalue(ast::ValueSymbol const &symbol,
   DEBUG_PRINT("Handle R-value: {}{}\n", symbol.name, toString(bounds));
   auto &currState = getState();
 
-  // Initialise a new interval map for the R-value to track which parts of it
-  // have been assigned within this procedural block.
-  DriverMap rvalueMap;
+  // Track which parts of the R-value have been assigned within this
+  // procedural block. Only the extent of its intervals matters, not the
+  // values they map to.
+  DriverMap::IntervalMapType rvalueMap;
+  rvalueMap.insert(bounds.toPair(), 0, rvalueMapAllocator);
 
-  // Set up the R-value map to cover the entire bounds.
-  auto newHandle = rvalueMap.newDriverList();
-  rvalueMap.getDriverList(newHandle).emplace(nullptr, nullptr);
-  rvalueMap.insert(bounds, newHandle, rvalueMapAllocator);
-
-  auto symbolSlot = valueTracker.getSlot(symbol);
+  auto symbolSlot = slots.find(symbol);
 
   if (!symbolSlot.has_value() ||
       *symbolSlot >= getState().valueDrivers.size()) {
@@ -109,7 +117,7 @@ void DataFlowAnalysis::handleRvalue(ast::ValueSymbol const &symbol,
     return;
   }
 
-  auto &definitions = currState.valueDrivers[*symbolSlot];
+  auto const &definitions = currState.valueDrivers[*symbolSlot];
 
   // If there is no current control flow node (eg. inside a conditional with
   // constant conditions), we cannot add edges directly. Fall back to the
@@ -128,7 +136,7 @@ void DataFlowAnalysis::handleRvalue(ast::ValueSymbol const &symbol,
 
     auto itBounds = it.bounds();
     auto handle = *it;
-    auto &driverList = definitions.getDriverList(handle);
+    auto const &driverList = definitions.getDriverList(handle);
 
     // Definition bounds completely contains R-value bounds.
     // Ie. the definition covers the R-value.
@@ -163,9 +171,8 @@ void DataFlowAnalysis::handleRvalue(ast::ValueSymbol const &symbol,
   // definitions provided in this procedural block. That leaves the
   // parts of the R-value that are defined outside of this procedural
   // block.
-  rvalueMap.driverIntervals = IntervalMapUtils::difference(
-      rvalueMap.driverIntervals, definitions.driverIntervals,
-      valueTracker.getAllocator());
+  rvalueMap = IntervalMapUtils::difference(rvalueMap, definitions.intervals(),
+                                           rvalueMapAllocator);
 
   // If we get to this point, rvalueMap holds the intervals of the R-value
   // that are assigned outside of this procedural block. Then, we
@@ -197,8 +204,7 @@ void DataFlowAnalysis::handleLvalue(ast::ValueSymbol const &symbol,
     return;
   }
 
-  valueTracker.addDrivers(getState().valueDrivers, symbol, bounds,
-                          {DriverInfo(getState().node, &lsp)}, mode);
+  addDrivers(symbol, bounds, {DriverInfo(getState().node, &lsp)}, mode);
 }
 
 /// As per DataFlowAnalysis in upstream slang, but with custom handling of
@@ -701,17 +707,15 @@ auto DataFlowAnalysis::mergeStates(AnalysisState &result,
                                    AnalysisState const &other) {
 
   // Merge in other definitions to result.
-  for (auto i = 0; i < other.valueDrivers.size(); i++) {
-    DEBUG_PRINT("Merging symbol at index {}\n", i);
-    auto const *symbol = valueTracker.getSymbol(i);
-    for (auto it = other.valueDrivers[i].begin();
-         it != other.valueDrivers[i].end(); it++) {
-      auto bounds = it.bounds();
-      auto const &driverList = other.valueDrivers[i].getDriverList(*it);
-      DEBUG_PRINT("Inserting b {}\n", toString(bounds));
-      valueTracker.addDrivers(result.valueDrivers, *symbol, bounds, driverList,
-                              DriverUpdate::Merge);
-    }
+  if (result.valueDrivers.size() < other.valueDrivers.size()) {
+    result.valueDrivers.resize(other.valueDrivers.size());
+  }
+  for (size_t i = 0; i < other.valueDrivers.size(); i++) {
+    other.valueDrivers[i].forEachInterval(
+        [&](DriverBitRange bounds, DriverList const &driverList) {
+          result.valueDrivers[i].addDrivers(bounds, driverList,
+                                            DriverUpdate::Merge);
+        });
   }
 
   // Combine the node pointers of two paths. A node both paths reached is kept
@@ -773,8 +777,7 @@ auto DataFlowAnalysis::copyState(AnalysisState const &source) -> AnalysisState {
   result.condition = source.condition;
   result.valueDrivers.reserve(source.valueDrivers.size());
   for (const auto &definition : source.valueDrivers) {
-    result.valueDrivers.emplace_back(
-        definition.clone(valueTracker.getAllocator()));
+    result.valueDrivers.emplace_back(definition.clone());
   }
   return result;
 }

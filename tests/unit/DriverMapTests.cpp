@@ -1,119 +1,264 @@
 #include "DriverMap.hpp"
 
 #include "netlist/DriverBitRange.hpp"
+#include "netlist/NetlistNode.hpp"
 
+#include <array>
 #include <catch2/catch_test_macros.hpp>
+#include <ostream>
+#include <set>
+#include <vector>
 
 using namespace slang;
 using namespace slang::netlist;
 
-TEST_CASE("DriverMap empty", "[DriverMap]") {
-  DriverMap dm;
-  CHECK(dm.empty());
+namespace {
+
+/// Drivers are named by index; driver 0 is a declaration placeholder.
+constexpr int P = 0;
+constexpr int A = 1;
+constexpr int B = 2;
+constexpr int C = 3;
+
+using Ids = std::set<int>;
+
+/// A write of drivers to a range, given as (left, right).
+struct Write {
+  std::pair<int32_t, int32_t> range;
+  Ids drivers;
+  DriverUpdate mode;
+};
+
+/// An expected interval, given as (lower, upper).
+struct Interval {
+  std::pair<int32_t, int32_t> bounds;
+  Ids drivers;
+
+  auto operator==(Interval const &) const -> bool = default;
+
+  friend auto operator<<(std::ostream &os, Interval const &interval)
+      -> std::ostream & {
+    os << "[" << interval.bounds.first << ":" << interval.bounds.second << "]{";
+    for (auto id : interval.drivers) {
+      os << " " << id;
+    }
+    return os << " }";
+  }
+};
+
+struct Fixture {
+  std::array<Merge, 4> nodes;
+
+  Fixture() { nodes[P].placeholder = true; }
+
+  auto toList(Ids const &ids) -> DriverList {
+    DriverList list;
+    for (auto id : ids) {
+      list.insert(DriverInfo{&nodes[id], nullptr});
+    }
+    return list;
+  }
+
+  auto toId(NetlistNode const *node) const -> int {
+    for (size_t i = 0; i < nodes.size(); ++i) {
+      if (&nodes[i] == node) {
+        return static_cast<int>(i);
+      }
+    }
+    FAIL("unknown driver");
+    return -1;
+  }
+
+  void apply(DriverMap &map, Write const &write) {
+    map.addDrivers(DriverBitRange(write.range.first, write.range.second),
+                   toList(write.drivers), write.mode);
+  }
+
+  /// The map's contents, with abutting intervals that have the same drivers
+  /// joined, so that only the drivers of each bit are compared.
+  auto snapshot(DriverMap const &map) const -> std::vector<Interval> {
+    std::vector<Interval> result;
+    map.forEachInterval([&](DriverBitRange bounds, DriverList const &list) {
+      Ids ids;
+      for (auto const &driver : list) {
+        ids.insert(toId(driver.node));
+      }
+      if (!result.empty() &&
+          result.back().bounds.second + 1 == bounds.lower() &&
+          result.back().drivers == ids) {
+        result.back().bounds.second = bounds.upper();
+      } else {
+        result.push_back({bounds.toPair(), ids});
+      }
+    });
+    return result;
+  }
+};
+
+struct AddCase {
+  char const *name;
+  std::vector<Write> existing;
+  Write write;
+  std::vector<Interval> expected;
+};
+
+constexpr auto R = DriverUpdate::Replace;
+constexpr auto M = DriverUpdate::Merge;
+constexpr auto S = DriverUpdate::Supersede;
+
+} // namespace
+
+TEST_CASE("DriverMap addDrivers", "[DriverMap]") {
+  std::vector<AddCase> const cases = {
+      {"into an empty map", {}, {{7, 0}, {A}, R}, {{{0, 7}, {A}}}},
+      {"same range, replace",
+       {{{7, 0}, {A}, R}},
+       {{7, 0}, {B}, R},
+       {{{0, 7}, {B}}}},
+      {"same range, merge",
+       {{{7, 0}, {A}, R}},
+       {{7, 0}, {B}, M},
+       {{{0, 7}, {A, B}}}},
+      {"inside an existing range, replace",
+       {{{7, 0}, {A}, R}},
+       {{4, 2}, {B}, R},
+       {{{0, 1}, {A}}, {{2, 4}, {B}}, {{5, 7}, {A}}}},
+      {"inside an existing range, merge",
+       {{{7, 0}, {A}, R}},
+       {{4, 2}, {B}, M},
+       {{{0, 1}, {A}}, {{2, 4}, {A, B}}, {{5, 7}, {A}}}},
+      {"inside an existing range, sharing its lower edge",
+       {{{7, 0}, {A}, R}},
+       {{3, 0}, {B}, M},
+       {{{0, 3}, {A, B}}, {{4, 7}, {A}}}},
+      {"inside an existing range, sharing its upper edge",
+       {{{7, 0}, {A}, R}},
+       {{7, 4}, {B}, R},
+       {{{0, 3}, {A}}, {{4, 7}, {B}}}},
+      {"covering an existing range, replace",
+       {{{4, 2}, {A}, R}},
+       {{7, 0}, {B}, R},
+       {{{0, 7}, {B}}}},
+      {"covering an existing range, merge",
+       {{{4, 2}, {A}, R}},
+       {{7, 0}, {B}, M},
+       {{{0, 1}, {B}}, {{2, 4}, {A, B}}, {{5, 7}, {B}}}},
+      {"covering an existing range, sharing its upper edge",
+       {{{7, 4}, {A}, R}},
+       {{7, 0}, {B}, M},
+       {{{0, 3}, {B}}, {{4, 7}, {A, B}}}},
+      {"covering an existing range, sharing its lower edge",
+       {{{3, 0}, {A}, R}},
+       {{7, 0}, {B}, R},
+       {{{0, 7}, {B}}}},
+      {"overlapping the top of an existing range, replace",
+       {{{4, 0}, {A}, R}},
+       {{7, 3}, {B}, R},
+       {{{0, 2}, {A}}, {{3, 7}, {B}}}},
+      {"overlapping the top of an existing range, merge",
+       {{{4, 0}, {A}, R}},
+       {{7, 3}, {B}, M},
+       {{{0, 2}, {A}}, {{3, 4}, {A, B}}, {{5, 7}, {B}}}},
+      {"overlapping the bottom of an existing range, replace",
+       {{{7, 3}, {A}, R}},
+       {{4, 0}, {B}, R},
+       {{{0, 4}, {B}}, {{5, 7}, {A}}}},
+      {"overlapping the bottom of an existing range, merge",
+       {{{7, 3}, {A}, R}},
+       {{4, 0}, {B}, M},
+       {{{0, 2}, {B}}, {{3, 4}, {A, B}}, {{5, 7}, {A}}}},
+      {"spanning separated ranges, merge",
+       {{{1, 0}, {A}, R}, {{5, 4}, {B}, R}},
+       {{7, 0}, {C}, M},
+       {{{0, 1}, {A, C}}, {{2, 3}, {C}}, {{4, 5}, {B, C}}, {{6, 7}, {C}}}},
+      {"spanning separated ranges, replace",
+       {{{1, 0}, {A}, R}, {{5, 4}, {B}, R}},
+       {{7, 1}, {C}, R},
+       {{{0, 0}, {A}}, {{1, 7}, {C}}}},
+      {"with ascending bounds",
+       {{{7, 0}, {A}, R}},
+       {{0, 3}, {B}, R},
+       {{{0, 3}, {B}}, {{4, 7}, {A}}}},
+      {"superseding a placeholder",
+       {{{7, 0}, {P}, R}},
+       {{7, 0}, {A}, S},
+       {{{0, 7}, {A}}}},
+      {"superseding a placeholder keeps other drivers",
+       {{{7, 0}, {P}, R}, {{7, 0}, {A}, M}},
+       {{7, 0}, {B}, S},
+       {{{0, 7}, {A, B}}}},
+      {"merging leaves a placeholder in place",
+       {{{7, 0}, {P}, R}},
+       {{7, 0}, {A}, M},
+       {{{0, 7}, {P, A}}}},
+      {"replacing one half of a split range",
+       {{{7, 0}, {A}, R}, {{3, 3}, {B}, R}},
+       {{2, 0}, {C}, R},
+       {{{0, 2}, {C}}, {{3, 3}, {B}}, {{4, 7}, {A}}}},
+      {"merging into one half of a split range",
+       {{{7, 0}, {A}, R}, {{3, 3}, {B}, R}},
+       {{7, 4}, {C}, M},
+       {{{0, 2}, {A}}, {{3, 3}, {B}}, {{4, 7}, {A, C}}}},
+      {"replacing every part of a split range",
+       {{{7, 0}, {A}, R}, {{3, 3}, {B}, R}},
+       {{7, 0}, {C}, R},
+       {{{0, 7}, {C}}}},
+      {"overlapping one half of a split range",
+       {{{7, 0}, {A}, R}, {{3, 3}, {B}, R}},
+       {{5, 2}, {C}, R},
+       {{{0, 1}, {A}}, {{2, 5}, {C}}, {{6, 7}, {A}}}},
+  };
+
+  for (auto const &c : cases) {
+    DYNAMIC_SECTION(c.name) {
+      Fixture fixture;
+      DriverMap map;
+      for (auto const &write : c.existing) {
+        fixture.apply(map, write);
+      }
+      fixture.apply(map, c.write);
+      CHECK(fixture.snapshot(map) == c.expected);
+    }
+  }
 }
 
-TEST_CASE("DriverMap allocate and retrieve driver list", "[DriverMap]") {
-  DriverMap dm;
-  auto handle = dm.newDriverList();
-  CHECK(dm.validHandle(handle));
-  CHECK(dm.getDriverList(handle).empty());
+TEST_CASE("DriverMap starts empty", "[DriverMap]") {
+  DriverMap map;
+  CHECK(map.empty());
 }
 
-TEST_CASE("DriverMap add driver list with contents", "[DriverMap]") {
-  DriverMap dm;
-  DriverList list;
-  list.insert(DriverInfo{reinterpret_cast<NetlistNode *>(1), nullptr});
-  list.insert(DriverInfo{reinterpret_cast<NetlistNode *>(2), nullptr});
+TEST_CASE("DriverMap forEachInterval visits only overlapping intervals",
+          "[DriverMap]") {
+  Fixture fixture;
+  DriverMap map;
+  fixture.apply(map, {{3, 0}, {A}, R});
+  fixture.apply(map, {{7, 4}, {B}, R});
+  fixture.apply(map, {{11, 8}, {C}, R});
 
-  auto handle = dm.addDriverList(list);
-  CHECK(dm.validHandle(handle));
-  CHECK(dm.getDriverList(handle).size() == 2);
-}
-
-TEST_CASE("DriverMap insert interval and find", "[DriverMap]") {
-  BumpAllocator ba;
-  DriverMap::AllocatorType alloc(ba);
-  DriverMap dm;
-
-  auto handle = dm.newDriverList();
-  dm.insert(DriverBitRange(7, 0), handle, alloc);
-  CHECK_FALSE(dm.empty());
-
-  auto it = dm.find(DriverBitRange(7, 0));
-  CHECK(it.valid());
-}
-
-TEST_CASE("DriverMap multiple non-overlapping intervals", "[DriverMap]") {
-  BumpAllocator ba;
-  DriverMap::AllocatorType alloc(ba);
-  DriverMap dm;
-
-  auto h1 = dm.newDriverList();
-  auto h2 = dm.newDriverList();
-  dm.insert(DriverBitRange(3, 0), h1, alloc);
-  dm.insert(DriverBitRange(7, 4), h2, alloc);
-
-  auto it1 = dm.find(DriverBitRange(3, 0));
-  CHECK(it1.valid());
-  auto it2 = dm.find(DriverBitRange(7, 4));
-  CHECK(it2.valid());
-}
-
-TEST_CASE("DriverMap erase handle", "[DriverMap]") {
-  DriverMap dm;
-  auto handle = dm.newDriverList();
-  CHECK(dm.validHandle(handle));
-  dm.erase(handle);
-  CHECK_FALSE(dm.validHandle(handle));
-}
-
-TEST_CASE("DriverMap erase interval", "[DriverMap]") {
-  BumpAllocator ba;
-  DriverMap::AllocatorType alloc(ba);
-  DriverMap dm;
-
-  auto handle = dm.newDriverList();
-  dm.insert(DriverBitRange(7, 0), handle, alloc);
-  CHECK_FALSE(dm.empty());
-
-  auto it = dm.find(DriverBitRange(7, 0));
-  dm.erase(it, alloc);
-  CHECK(dm.empty());
-}
-
-TEST_CASE("DriverMap clone preserves content", "[DriverMap]") {
-  BumpAllocator ba;
-  DriverMap::AllocatorType alloc(ba);
-  DriverMap dm;
-
-  DriverList list;
-  list.insert(DriverInfo{reinterpret_cast<NetlistNode *>(1), nullptr});
-  auto handle = dm.addDriverList(list);
-  dm.insert(DriverBitRange(3, 0), handle, alloc);
-
-  auto cloned = dm.clone(alloc);
-  CHECK_FALSE(cloned.empty());
-
-  auto it = cloned.find(DriverBitRange(3, 0));
-  CHECK(it.valid());
-
-  auto clonedHandle = *it;
-  CHECK(cloned.getDriverList(clonedHandle).size() == 1);
+  std::vector<std::pair<int32_t, int32_t>> visited;
+  map.forEachInterval(DriverBitRange(5, 2),
+                      [&](DriverBitRange bounds, DriverList const &) {
+                        visited.push_back(bounds.toPair());
+                      });
+  CHECK(visited == std::vector<std::pair<int32_t, int32_t>>{{0, 3}, {4, 7}});
 }
 
 TEST_CASE("DriverMap clone is independent", "[DriverMap]") {
-  BumpAllocator ba;
-  DriverMap::AllocatorType alloc(ba);
-  DriverMap dm;
+  Fixture fixture;
+  DriverMap map;
+  fixture.apply(map, {{7, 0}, {A}, R});
 
-  auto handle = dm.newDriverList();
-  dm.insert(DriverBitRange(7, 0), handle, alloc);
+  auto cloned = map.clone();
+  fixture.apply(map, {{3, 0}, {B}, R});
+  fixture.apply(cloned, {{7, 4}, {C}, M});
 
-  auto cloned = dm.clone(alloc);
+  CHECK(fixture.snapshot(map) ==
+        std::vector<Interval>{{{0, 3}, {B}}, {{4, 7}, {A}}});
+  CHECK(fixture.snapshot(cloned) ==
+        std::vector<Interval>{{{0, 3}, {A}}, {{4, 7}, {A, C}}});
+}
 
-  // Erase from original; clone should be unaffected.
-  auto it = dm.find(DriverBitRange(7, 0));
-  dm.erase(it, alloc);
-  CHECK(dm.empty());
-  CHECK_FALSE(cloned.empty());
+TEST_CASE("DriverMap clone of an empty map is empty", "[DriverMap]") {
+  DriverMap map;
+  CHECK(map.clone().empty());
 }

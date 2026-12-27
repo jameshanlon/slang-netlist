@@ -223,7 +223,7 @@ edge insertion, single @c nodesMutex on @c addNode, see
 
 Tasks complete in an arbitrary order, so whatever a task contributes to
 shared state has to be order-independent. Folding driver intervals is,
-because @c ValueTracker::addDrivers unions them
+because @c DriverMap::addDrivers unions them
 (@c DriverUpdate::Merge). The one range that is not a plain union is a
 clocked block's @c State node, which has to displace the placeholder
 registered for the declaration in Phase 1 while leaving drivers
@@ -308,10 +308,16 @@ Key helper classes (each lives in its own translation unit under @c source/):
 
 Other key supporting types:
 
-- @c ValueTracker / @c VariableTracker: interval-map-based structures that
-  track which netlist nodes drive which bit ranges of each symbol.
-- @c DriverMap: a thin wrapper around slang's @c IntervalMap, mapping bit
-  ranges to driver lists.
+- @c DriverMap: the driven bit ranges of one value and the driver list of
+  each. It owns its interval storage and has no reference to the AST, and
+  @c DriverMap::addDrivers is where overlapping writes are split and
+  combined.
+- @c ValueTracker: the design-wide @c DriverMap of every value symbol,
+  shared by the Phase 2 tasks. It only assigns symbols to slots and locks
+  them; the per-block analysis numbers its symbols with a plain
+  @c SymbolSlots instead, since each of its states holds its own maps.
+- @c VariableTracker: an interval-map-based structure that tracks which
+  netlist nodes stand for which bit ranges of each variable.
 - @c ExternalManager<T>: a handle-based allocator used because
   @c IntervalMap values must be trivially copyable.
 - @c SymbolTable: per-graph intern table for @c SymbolReference, so every
@@ -348,10 +354,9 @@ Thread safety is achieved through several mechanisms:
   pending R-values by target node, so that pairing arises whenever two blocks
   each read what the other writes.
 - @c ValueTracker and @c VariableTracker use per-slot locking, so updates to
-  distinct symbols do not contend. A @c ValueTracker's slot-indexed vectors
-  sit behind a reader-writer lock because growing them can reallocate, so
-  the tracker that several threads share grows them in a way that does not
-  need exclusive access once per symbol (@c SlotGrowth).
+  distinct symbols do not contend. A @c ValueTracker's slot vector sits
+  behind a reader-writer lock because growing it can reallocate, so it grows
+  by at least double rather than taking exclusive access once per symbol.
 - Pending R-values and variable hookups are accumulated in thread-local
   @c DeferredGraphWork buffers during Phase 2 and merged sequentially in
   Phase 3, so no mutex is required around either queue.
@@ -413,7 +418,7 @@ has been driven (for diagnostic purposes such as detecting use-before-assign),
 without recording what drove it.
 
 Reaching definitions are maintained in the @c AnalysisState as
-@c ValueDrivers, a per-symbol interval map from bit ranges to lists of
+@c ValueDrivers, a @c DriverMap per symbol from bit ranges to lists of
 @c DriverInfo (a netlist node paired with the AST expression that produced
 it). When an R-value reference is encountered, the analysis looks up the
 current reaching definitions for that symbol and adds edges from the defining

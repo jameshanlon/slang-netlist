@@ -260,7 +260,7 @@ TEST_CASE("Descending bit range in toPair does not assert in IntervalMap",
   // stores as ConstantRange{3, 0} before normalisation), this violates the
   // IntervalMap assertion key.left <= key.right.  The fix normalises toPair()
   // to always return {lower(), upper()} and normalises bounds at the start of
-  // ValueTracker::addDrivers.
+  // DriverMap::addDrivers.
   auto const &tree = R"(
 module m (input logic [7:0] a, output logic [7:0] b);
   logic [7:0] tmp;

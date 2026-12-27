@@ -351,24 +351,17 @@ void NetlistBuilder::hookupOutputPort(ast::ValueSymbol const &symbol,
   }
 }
 
-void NetlistBuilder::mergeDrivers(ast::EvalContext &evalCtx,
-                                  ValueTracker const &valueTracker,
-                                  ValueDrivers const &valueDrivers,
+void NetlistBuilder::mergeDrivers(DataFlowAnalysis &dfa,
                                   Sensitivity const &sensitivity) {
   DEBUG_PRINT("Merging procedural drivers\n");
 
-  valueTracker.visitAll([&](const ast::ValueSymbol *symbol, uint32_t index) {
+  auto &evalCtx = dfa.getEvalContext();
+  auto const &valueDrivers = dfa.getState().valueDrivers;
+  auto const &symbols = dfa.slots.getSymbols();
+
+  for (size_t index = 0; index < valueDrivers.size(); ++index) {
+    auto const *symbol = symbols[index];
     DEBUG_PRINT("Symbol {} at index={}\n", symbol->name, index);
-
-    if (index >= valueDrivers.size()) {
-      // No drivers for this symbol so we don't need to do anything.
-      return;
-    }
-
-    if (valueDrivers[index].empty()) {
-      // No drivers for this symbol so we don't need to do anything.
-      return;
-    }
 
     // Merge all of the driver intervals for the symbol into the global map.
     for (auto it = valueDrivers[index].begin(); it != valueDrivers[index].end();
@@ -449,7 +442,7 @@ void NetlistBuilder::mergeDrivers(ast::EvalContext &evalCtx,
         }
       }
     }
-  });
+  }
 }
 
 void NetlistBuilder::handle(ast::PortSymbol const &symbol) {
@@ -603,8 +596,7 @@ void NetlistBuilder::handleProceduralBlock(
   auto dfa = std::make_shared<DataFlowAnalysis>(analysisManager, symbol, *this);
   dfa->run(symbol.as<ast::ProceduralBlockSymbol>().getBody());
   dfa->finalize();
-  mergeDrivers(dfa->getEvalContext(), dfa->valueTracker,
-               dfa->getState().valueDrivers, sensitivity);
+  mergeDrivers(*dfa, sensitivity);
 }
 
 void NetlistBuilder::handleContinuousAssign(
@@ -612,8 +604,7 @@ void NetlistBuilder::handleContinuousAssign(
   DEBUG_PRINT("ContinuousAssign\n");
   auto dfa = std::make_shared<DataFlowAnalysis>(analysisManager, symbol, *this);
   dfa->run(symbol.getAssignment());
-  mergeDrivers(dfa->getEvalContext(), dfa->valueTracker,
-               dfa->getState().valueDrivers, Sensitivity{});
+  mergeDrivers(*dfa, Sensitivity{});
 }
 
 void NetlistBuilder::handleNetInitializer(ast::NetSymbol const &symbol,
@@ -621,8 +612,7 @@ void NetlistBuilder::handleNetInitializer(ast::NetSymbol const &symbol,
   DEBUG_PRINT("NetInitializer {}\n", symbol.name);
   auto dfa = std::make_shared<DataFlowAnalysis>(analysisManager, symbol, *this);
   dfa->run(assignment);
-  mergeDrivers(dfa->getEvalContext(), dfa->valueTracker,
-               dfa->getState().valueDrivers, Sensitivity{});
+  mergeDrivers(*dfa, Sensitivity{});
 }
 
 void NetlistBuilder::handle(ast::GenerateBlockSymbol const &symbol) {

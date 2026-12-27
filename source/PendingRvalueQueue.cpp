@@ -106,8 +106,8 @@ void PendingRvalueQueue::emitEdgesFor(PendingRvalue const &pending) {
   // abutting sub-intervals, multiple emissions collide on the same
   // (source, target) edge and NetlistEdge::setVariable unions their
   // bounds back into the original range.
-  builder.driverMap.forEachDriverInterval(
-      builder.drivers, *pending.symbol, pending.bounds,
+  builder.drivers.forEachDriverInterval(
+      *pending.symbol, pending.bounds,
       [&](DriverBitRange intervalBounds, DriverList const &driverList) {
         auto edgeBounds = intervalBounds.intersection(pending.bounds);
         if (!edgeBounds.has_value()) {
