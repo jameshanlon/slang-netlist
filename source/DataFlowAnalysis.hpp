@@ -80,6 +80,10 @@ struct DataFlowAnalysis
   // nested in another's operands from a statement-level one.
   unsigned assignmentDepth = 0;
 
+  // The target of the innermost compound assignment whose right-hand side is
+  // being visited, which that side reads implicitly.
+  ast::Expression const *compoundTarget = nullptr;
+
   // A reference to the netlist graph under construction.
   NetlistBuilder &builder;
 
@@ -202,6 +206,9 @@ struct DataFlowAnalysis
   void handle(const ast::ProceduralAssignStatement &stmt);
 
   void handle(const ast::AssignmentExpression &expr);
+
+  /// Read the target of the enclosing compound assignment.
+  void handle(const ast::LValueReferenceExpression &expr);
 
   /// Legacy whole-expression assignment handler. Used both when
   /// `--resolve-assign-bits` is off and as a fallback when the bit-aligned
