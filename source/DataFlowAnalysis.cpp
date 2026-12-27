@@ -134,39 +134,12 @@ void DataFlowAnalysis::handleRvalue(ast::ValueSymbol const &symbol,
   // hierarchicalPath/FileTable work during DFA.
   auto symbolRef = builder.toSymbolRef(symbol);
 
+  // Every definition that overlaps the R-value drives the bits they share.
   for (auto it = definitions.find(bounds); it != definitions.end(); it++) {
-
-    auto itBounds = it.bounds();
-    auto handle = *it;
-    auto const &driverList = definitions.getDriverList(handle);
-
-    // Definition bounds completely contains R-value bounds.
-    // Ie. the definition covers the R-value.
-    //   Rvalue       |----|
-    //   Definition |----------|
-    if (ConstantRange(itBounds).contains(bounds)) {
-
-      // Add an edge from the definition node to the current node
-      // using it.
-      SLANG_ASSERT(currState.node != nullptr);
-      builder.addDriversToNode(driverList, *currState.node, symbolRef, bounds);
-
-      // All done, exit early.
-      return;
-    }
-
-    // R-value bounds completely contain a definition bounds.
-    // Ie. a definition contributes to the R-value.
-    //   Rvalue     |----------|
-    //   Definition   |----|
-    if (bounds.contains(ConstantRange(itBounds))) {
-
-      // Add an edge from the definition node to the current node
-      // using it.
-      builder.addDriversToNode(driverList, *currState.node, symbolRef, bounds);
-
-      // Examine the next definition in the next iteration.
-    }
+    auto overlap = bounds.intersection(DriverBitRange(it.bounds()));
+    SLANG_ASSERT(overlap.has_value());
+    builder.addDriversToNode(definitions.getDriverList(*it), *currState.node,
+                             symbolRef, *overlap);
   }
 
   // Calculate the difference between the R-value map and the

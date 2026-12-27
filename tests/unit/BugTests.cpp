@@ -960,3 +960,43 @@ endmodule
     CHECK(compoundTest.graph.numNodes() == expandedTest.graph.numNodes());
   }
 }
+
+TEST_CASE("Issue 165: a partially overlapping definition drives an R-value",
+          "[Bugs]") {
+  auto const &tree = R"(
+module m(input logic [3:0] a, output logic [3:0] z);
+  logic [5:0] p;
+  always_comb begin
+    p[5:2] = a;
+    p[1:0] = 2'b0;
+    z = p[3:0];
+  end
+endmodule
+)";
+  for (auto resolveAssignBits : {false, true}) {
+    BuilderOptions options{.resolveAssignBits = resolveAssignBits};
+    NetlistTest test(tree, options);
+    CHECK(test.pathExists("m.a", "m.z"));
+  }
+}
+
+TEST_CASE("Issue 165: the rest of a partially defined R-value comes from "
+          "outside the block",
+          "[Bugs]") {
+  auto const &tree = R"(
+module m(input logic [3:0] a, input logic [1:0] b, output logic [3:0] z);
+  logic [5:0] p;
+  assign p[1:0] = b;
+  always_comb begin
+    p[5:2] = a;
+    z = p[3:0];
+  end
+endmodule
+)";
+  for (auto resolveAssignBits : {false, true}) {
+    BuilderOptions options{.resolveAssignBits = resolveAssignBits};
+    NetlistTest test(tree, options);
+    CHECK(test.pathExists("m.a", "m.z"));
+    CHECK(test.pathExists("m.b", "m.z"));
+  }
+}
