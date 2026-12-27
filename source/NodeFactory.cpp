@@ -5,7 +5,7 @@
 
 namespace slang::netlist {
 
-auto NodeFactory::createAssignment(ast::AssignmentExpression const &expr)
+auto NodeFactory::createAssignment(ast::Expression const &expr)
     -> NetlistNode & {
   auto node = std::make_unique<Assignment>(
       builder.toTextLocation(expr.sourceRange.start()));

@@ -523,6 +523,17 @@ its own target (@c t @c = @c t @c & @c b, or a bit swap) would otherwise
 resolve its reads against writes the statement itself performs, reporting a
 combinational self-loop and losing the real driver.
 
+An increment or decrement (@c x++, @c --x) is modelled the same way, as an
+@c Assignment node that reads its operand and then writes the whole of it
+back. When an enclosing expression uses its value, the enclosing node stays
+current and reads the operand before the write for a postfix operator and
+after it for a prefix one, so @c y @c = @c t++ depends on the old @c t and
+@c y @c = @c ++t on the new. A write to an automatic variable, such as the
+step of an unrolled loop, records no node. An increment evaluated only on
+one side of a @c \?: or a short-circuit operator is not yet given a
+dependency on the condition that selects it, so @c z in
+<tt>y = c ? t++ : a; z = t;</tt> does not depend on @c c.
+
 @c BitSliceList::build (in @c source/BitSliceList.cpp) walks an expression
 and recognises four structural kinds; everything else collapses to a single
 @c BitSliceSource::Kind::Opaque slice covering the expression's
@@ -908,10 +919,12 @@ edge out of it is annotated with that symbol's own range (@c p[3:0] and
 cut segments times the number of operators in the expression, which is the
 main reason the option is off by default.
 
-Increment and decrement operators mutate their operand and are left
-opaque, as are operators whose result type is not integral, conditionals
-bearing a pattern or more than one condition, function calls, streaming
-concatenations and non-constant selects.
+Increment and decrement operators mutate their operand, so they are not
+expanded into operation nodes but modelled as assignments (see
+@ref internals-bit-aligned). Also left opaque are operators whose result
+type is not integral, conditionals bearing a pattern or more than one
+condition, function calls, streaming concatenations and non-constant
+selects.
 
 @subsection internals-limitations Known limitations
 

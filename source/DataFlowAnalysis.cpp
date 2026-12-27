@@ -6,6 +6,8 @@
 
 #include "slang/ast/Expression.h"
 #include "slang/ast/ValuePath.h"
+#include "slang/ast/expressions/OperatorExpressions.h"
+#include "slang/ast/statements/MiscStatements.h"
 #include "slang/ast/symbols/ValueSymbol.h"
 #include "slang/ast/symbols/VariableSymbols.h"
 #include "slang/util/SmallVector.h"
@@ -314,15 +316,20 @@ void DataFlowAnalysis::handleAssignmentLegacy(
   // need to track the LValue status of the lhs, and to read before writing
   // because this analysis tracks reaching definitions rather than only
   // whether a range is driven.
-  if (!prohibitLValue) {
-    SLANG_ASSERT(!isLValue);
-    isLValue = true;
-    isBlocking = expr.isBlocking();
-    visit(expr.left());
-    isLValue = false;
-  } else {
-    visit(expr.left());
+  visitLvalue(expr.left(), expr.isBlocking());
+}
+
+void DataFlowAnalysis::visitLvalue(ast::Expression const &target,
+                                   bool blocking) {
+  if (prohibitLValue) {
+    visit(target);
+    return;
   }
+  SLANG_ASSERT(!isLValue);
+  isLValue = true;
+  isBlocking = blocking;
+  visit(target);
+  isLValue = false;
 }
 
 void DataFlowAnalysis::handle(ast::AssignmentExpression const &expr) {
@@ -476,6 +483,72 @@ void DataFlowAnalysis::handle(ast::AssignmentExpression const &expr) {
   // segment's Assignment so state-merging at control-flow joins can connect
   // this branch's assignment to the merge point. Legacy handleAssignmentLegacy
   // relies on the same invariant via its single createAssignment.
+}
+
+void DataFlowAnalysis::handle(ast::ExpressionStatement const &stmt) {
+  discardedExprs.push_back(&stmt.expr);
+  visitStmt(stmt);
+  discardedExprs.pop_back();
+}
+
+void DataFlowAnalysis::handle(ast::UnaryExpression const &expr) {
+  if (!ast::OpInfo::isLValue(expr.op)) {
+    visitExpr(expr);
+    return;
+  }
+
+  // A write to an automatic variable is not recorded, so neither is the
+  // node that performs it. This keeps the steps of unrolled loops out of the
+  // graph.
+  auto const &operand = expr.operand();
+  auto const *root =
+      operand.kind == ast::ExpressionKind::NamedValue
+          ? &operand.as<ast::NamedValueExpression>().symbol
+          : ast::ValuePath(operand, getEvalContext()).rootSymbol();
+  if (root == nullptr || isAutomaticVar(*root)) {
+    visitExpr(expr);
+    return;
+  }
+
+  // The write happens on every path that reaches it; see
+  // handle(AssignmentExpression).
+  unsplit();
+
+  // When an enclosing expression uses the value, it reads the operand
+  // either before or after the write, and the write must not displace the
+  // enclosing node or the condition that controls it.
+  auto used = std::find(discardedExprs.begin(), discardedExprs.end(), &expr) ==
+              discardedExprs.end();
+  auto isPost = expr.op == ast::UnaryOperator::Postincrement ||
+                expr.op == ast::UnaryOperator::Postdecrement;
+  if (used && isPost) {
+    visitRvalue(operand);
+  }
+
+  auto *previous = getState().node;
+  auto *previousCondition = getState().condition;
+
+  // In the condition of a branch, the branching node does not control the
+  // increment, which runs before the decision is made.
+  if (used && previousCondition == previous) {
+    getState().condition = nullptr;
+  }
+
+  auto &node = builder.nodeFactory.createAssignment(expr);
+  updateNode(&node, false);
+  visitRvalue(operand);
+  // Rejoining a split state replaces it wholesale, so point the flow state
+  // back at this node before driving the operand.
+  getState().node = &node;
+  visitLvalue(operand, /*blocking=*/true);
+
+  if (used) {
+    getState().node = previous;
+    getState().condition = previousCondition;
+    if (!isPost) {
+      visitRvalue(operand);
+    }
+  }
 }
 
 void DataFlowAnalysis::handle(ast::LValueReferenceExpression const &) {
@@ -639,6 +712,11 @@ auto DataFlowAnalysis::isSkippedLoopVar(ast::Symbol const &symbol) const
 
 void DataFlowAnalysis::handle(ast::ForLoopStatement const &stmt) {
   DEBUG_PRINT("ForLoopStatement\n");
+
+  auto savedDiscarded = discardedExprs.size();
+  auto guard = ScopeGuard(
+      [this, savedDiscarded] { discardedExprs.resize(savedDiscarded); });
+  discardedExprs.append(stmt.steps.begin(), stmt.steps.end());
 
   // A break leaves the loop through state that slang keeps private, so such
   // a loop keeps the base handling.

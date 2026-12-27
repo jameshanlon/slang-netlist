@@ -80,6 +80,10 @@ struct DataFlowAnalysis
   // nested in another's operands from a statement-level one.
   unsigned assignmentDepth = 0;
 
+  // Expressions evaluated only for their side effects, such as expression
+  // statements and loop steps, whose value nothing reads.
+  SmallVector<ast::Expression const *, 4> discardedExprs;
+
   // The target of the innermost compound assignment whose right-hand side is
   // being visited, which that side reads implicitly.
   ast::Expression const *compoundTarget = nullptr;
@@ -207,6 +211,12 @@ struct DataFlowAnalysis
 
   void handle(const ast::AssignmentExpression &expr);
 
+  /// Model an increment or decrement as an assignment that reads its operand
+  /// and writes it back.
+  void handle(const ast::UnaryExpression &expr);
+
+  void handle(const ast::ExpressionStatement &stmt);
+
   /// Read the target of the enclosing compound assignment.
   void handle(const ast::LValueReferenceExpression &expr);
 
@@ -215,6 +225,9 @@ struct DataFlowAnalysis
   /// path can't align the two sides' widths (e.g. string assignments where
   /// the concatenation is wider than the named value).
   void handleAssignmentLegacy(const ast::AssignmentExpression &expr);
+
+  /// Drive @p target as the L-value of a write, unless writes are prohibited.
+  void visitLvalue(ast::Expression const &target, bool blocking);
 
   /// Visit @p expr in R-value position, expanding its operators into
   /// Operation nodes when that is enabled.

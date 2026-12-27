@@ -20,6 +20,9 @@ Bug fixes:
 * Record the sensitivity of a block clocked through a modport port, such as
   `always_ff @(posedge b.clk)`. The clock was looked up on the port rather
   than on the interface variable it refers to, so the flop had no clock edge.
+* Model `x++`, `++x`, `x--` and `--x` as writes of their operand. They were
+  recorded only as reads, so `t = a; t++; y = t;` reported a combinational
+  loop through `t = a` and left the increment out of the path to `y`.
 
 ## [v0.14.0]
 
