@@ -164,11 +164,9 @@ auto NetlistBuilder::collectSensitivity(
 
     result.isSequential = true;
 
-    // Clock the block over the bits the event's longest static prefix
-    // selects, so an element select or member access clocks only its own
-    // part of a vector or structure. An expression that selects no signal,
-    // such as `clk & en`, names no clock to wire up, but still leaves the
-    // block edge-triggered.
+    // Record each signal over the bits its longest static prefix selects,
+    // so an element select or member access covers only its own part of a
+    // vector or structure.
     ast::EvalContext evalCtx(symbol);
     auto record = [&](ast::ValuePath const &path, ast::EdgeKind edgeKind) {
       auto const *rootSymbol = path.rootSymbol();
@@ -179,6 +177,9 @@ auto NetlistBuilder::collectSensitivity(
       result.signals.push_back(
           {rootSymbol, path.lsp, DriverBitRange(path.lspBounds), edgeKind});
     };
+
+    // An event expression that selects no signal, such as `clk & en`, names
+    // no clock to wire up, but still leaves the block edge-triggered.
     record(ast::ValuePath(sec.expr, evalCtx), sec.edge);
 
     // An `iff` condition gates whether the edge is taken rather than being a

@@ -192,8 +192,7 @@ private:
     bool isSequential{false};
 
     /// The signals the event list reads: each clock with its edge, and each
-    /// signal an `iff` condition reads with no edge. An edge-triggered block
-    /// has no clocks if its event expressions select no signal.
+    /// signal an `iff` condition reads with no edge.
     SmallVector<SensitivityEntry> signals;
   };
 

@@ -637,7 +637,6 @@ module m(input logic clk, input logic en, input logic d, output logic q);
 endmodule
 )";
   const NetlistTest test(tree);
-  CHECK(test.pathExists("m.en", "m.q"));
   CHECK(countSensitivityEdges(test.graph, "m.en", "m.q", ast::EdgeKind::None) ==
         1);
   CHECK(countSensitivityEdges(test.graph, "m.clk", "m.q",
@@ -669,8 +668,8 @@ module m(input logic clk, input logic rst_n, input logic [1:0] en,
 endmodule
 )";
   const NetlistTest test(tree);
-  CHECK(test.pathExists("m.en", "m.q"));
-  CHECK(test.pathExists("m.stall", "m.q"));
+  CHECK(countSensitivityEdges(test.graph, "m.en", "m.q", ast::EdgeKind::None) ==
+        1);
   CHECK(countSensitivityEdges(test.graph, "m.stall", "m.q",
                               ast::EdgeKind::None) == 1);
   CHECK(countSensitivityEdges(test.graph, "m.rst_n", "m.q",
