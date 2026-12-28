@@ -28,6 +28,11 @@ Bug fixes:
   masked expression such as `({2{p}} & 2'b01) | ({2{q}} & 2'b10)` depended on
   every bit of its operands, which reported false combinational loops. With
   `--expand-operations` these operators are still treated as a whole.
+* Sign extend a signed operand that is cast to a wider unsigned type, as in
+  `t4'(n)`. Its extension bits were recorded as constant zeros and now have no
+  driver, as for other sign extensions.
+* Keep the dependencies of a streaming concatenation, string or unpacked value
+  that is cast to an integral type, as in `t8'({<<{b}})`.
 
 ## [v0.14.0]
 

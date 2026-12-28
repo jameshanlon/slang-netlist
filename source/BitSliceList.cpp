@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <cassert>
 #include <optional>
+#include <utility>
 #include <vector>
 
 using namespace slang;
@@ -75,6 +76,18 @@ auto translate(BitSliceSource src, uint64_t offset) -> BitSliceSource {
   return src;
 }
 
+/// How bitwise operators are treated when an expression is decomposed.
+enum class BitwiseMode {
+  /// Keep them opaque.
+  Keep,
+  /// Resolve them bit by bit.
+  Split,
+  /// As Split, for an expression whose bits are combined with others by an
+  /// enclosing operator. Masks are looked for in it, and its sign-extension
+  /// bits read the sign bit.
+  Combine,
+};
+
 /// Whether bit i of @p expr's result depends only on bit i of its operands.
 auto isBitwise(const Expression &expr) -> bool {
   if (!expr.type->isIntegral()) {
@@ -116,10 +129,33 @@ struct WriteVisitor : public ASTVisitor<WriteVisitor, VisitFlags::Expressions> {
   }
 };
 
-/// Whether evaluating @p expr writes a variable. Such an expression must be
-/// visited exactly once, so it cannot be split or masked away.
+/// Whether evaluating @p expr writes a variable. Each write must be visited
+/// exactly once, so it cannot be split or masked away.
 auto hasWrite(const Expression &expr) -> bool {
   WriteVisitor visitor;
+  expr.visit(visitor);
+  return visitor.found;
+}
+
+/// Looks for a bitwise operator that is resolved bit by bit.
+struct BitwiseVisitor
+    : public ASTVisitor<BitwiseVisitor, VisitFlags::Expressions> {
+  bool found = false;
+
+  void handle(const UnaryExpression &expr) { check(expr); }
+  void handle(const BinaryExpression &expr) { check(expr); }
+
+private:
+  template <typename T> void check(const T &expr) {
+    found = found || isBitwise(expr);
+    if (!found) {
+      visitDefault(expr);
+    }
+  }
+};
+
+auto hasBitwise(const Expression &expr) -> bool {
+  BitwiseVisitor visitor;
   expr.visit(visitor);
   return visitor.found;
 }
@@ -166,18 +202,45 @@ auto dominatingBit(BinaryOperator op) -> std::optional<logic_t> {
   }
 }
 
-/// Make the sign-extension bits of @p list read the operand they extend. They
-/// have no driver of their own, but a value they are combined with must not
-/// lose the dependency.
-auto readSignExtension(const BitSliceList &list) -> BitSliceList {
+/// The sources of @p width sign-extension bits above @p top, the highest slice
+/// of the extended operand.
+auto signBitSources(const BitSlice &top, uint64_t width)
+    -> SmallVector<BitSliceSource, 2> {
+  auto lo = top.concatHi;
+  SmallVector<BitSliceSource, 2> sources;
+  if (auto bit = constantBits(top, lo - 1, lo)) {
+    SVInt count(static_cast<bitwidth_t>(32), width, /*isSigned=*/false);
+    sources.emplace_back(BitSliceSource::makeConstant(
+        bit->replicate(count), lo, lo + width, top.sources[0].constantExpr));
+    return sources;
+  }
+  for (auto src : top.sources) {
+    if (src.kind == BitSliceSource::Kind::Constant) {
+      continue;
+    }
+    // An LSP is never cut short, so the operand's top bit is also its own.
+    if (src.kind == BitSliceSource::Kind::Lsp) {
+      src.kind = BitSliceSource::Kind::TopBit;
+    }
+    sources.emplace_back(std::move(src));
+  }
+  return sources;
+}
+
+/// Remove the constants that share a slice with other sources, such as a
+/// constant arm of `?:`. They add no dependency, and an operator applied to
+/// the slice would leave them with the wrong value.
+auto dropPartialConstants(const BitSliceList &list) -> BitSliceList {
   BitSliceList result;
-  for (auto slice : list) {
-    for (auto &src : slice.sources) {
-      if (src.kind == BitSliceSource::Kind::Padding) {
-        src = BitSliceSource::makeOpaque(*src.opaqueExpr);
+  for (auto const &slice : list) {
+    BitSlice kept{slice.concatLo, slice.concatHi, {}};
+    for (auto const &src : slice.sources) {
+      if (slice.sources.size() == 1 ||
+          src.kind != BitSliceSource::Kind::Constant) {
+        kept.sources.emplace_back(src);
       }
     }
-    result.pushPaddingSlice(std::move(slice));
+    result.pushPaddingSlice(std::move(kept));
   }
   return result;
 }
@@ -188,7 +251,8 @@ auto wholeExpr(const BitSliceSource &src) -> const Expression * {
   if (src.kind == BitSliceSource::Kind::Opaque) {
     return src.opaqueExpr;
   }
-  if (src.kind == BitSliceSource::Kind::Lsp && src.srcHi - src.srcLo == 1) {
+  if (src.kind == BitSliceSource::Kind::TopBit ||
+      (src.kind == BitSliceSource::Kind::Lsp && src.srcHi - src.srcLo == 1)) {
     return src.path->lsp;
   }
   return nullptr;
@@ -217,7 +281,9 @@ auto joinRepeatedSlices(const BitSliceList &list) -> BitSliceList {
     if (end - i > 1) {
       slice.concatHi = list[end - 1].concatHi;
       for (auto &src : slice.sources) {
-        src = BitSliceSource::makeOpaque(*wholeExpr(src));
+        if (src.kind == BitSliceSource::Kind::Lsp) {
+          src.kind = BitSliceSource::Kind::TopBit;
+        }
       }
     }
     result.pushPaddingSlice(std::move(slice));
@@ -226,121 +292,162 @@ auto joinRepeatedSlices(const BitSliceList &list) -> BitSliceList {
   return result;
 }
 
-/// Combine two operands of equal width bit by bit. Each slice of the result
-/// takes the sources of both operands, except that a constant contributes no
-/// source of its own and, where it decides the result, removes the other's.
-/// Stops early once the result has more than maxBitwiseSlices slices.
-auto combineBitwise(BinaryOperator op, const BitSliceList &left,
-                    const BitSliceList &right) -> BitSliceList {
+/// Collect the operands of a chain of one bitwise operator, as in `a | b | c`.
+void collectOperands(const Expression &expr, BinaryOperator op,
+                     std::vector<const Expression *> &operands) {
+  if (expr.kind == ExpressionKind::BinaryOp && isBitwise(expr)) {
+    auto const &binary = expr.as<BinaryExpression>();
+    if (binary.op == op) {
+      collectOperands(binary.left(), op, operands);
+      collectOperands(binary.right(), op, operands);
+      return;
+    }
+  }
+  operands.push_back(&expr);
+}
+
+/// Combine operands of equal width bit by bit. Each slice of the result takes
+/// the sources of every operand, except that constants contribute no source of
+/// their own and, where they decide the result, replace the others. Stops
+/// early once the result has more than maxBitwiseSlices slices.
+auto combineBitwise(BinaryOperator op,
+                    const std::vector<BitSliceList> &operands) -> BitSliceList {
   auto dominating = dominatingBit(op);
   BitSliceList result;
 
-  auto pushConstant = [&](SVInt value, uint64_t lo, uint64_t hi) {
-    BitSlice slice{lo, hi, {}};
-    slice.sources.emplace_back(
-        BitSliceSource::makeConstant(std::move(value), lo, hi));
-    result.pushPaddingSlice(std::move(slice));
-  };
+  std::vector<uint64_t> cuts;
+  for (auto const &operand : operands) {
+    cuts = mergeCuts(std::move(cuts), collectCuts(operand));
+  }
 
-  auto cuts = mergeCuts(collectCuts(left), collectCuts(right));
   for (size_t i = 0; i + 1 < cuts.size() && result.size() <= maxBitwiseSlices;
        ++i) {
     auto lo = cuts[i];
     auto hi = cuts[i + 1];
-    auto const &l = *findSliceContaining(left, lo);
-    auto const &r = *findSliceContaining(right, lo);
-    auto lconst = constantBits(l, lo, hi);
-    auto rconst = constantBits(r, lo, hi);
-
-    if (lconst && rconst) {
-      pushConstant(foldBitwise(op, *lconst, *rconst), lo, hi);
-      continue;
+    std::vector<std::pair<SVInt, const Expression *>> constants;
+    BitSlice slice{lo, hi, {}};
+    for (auto const &operand : operands) {
+      auto const *part = findSliceContaining(operand, lo);
+      SLANG_ASSERT(part != nullptr);
+      if (auto bits = constantBits(*part, lo, hi)) {
+        constants.emplace_back(std::move(*bits), part->sources[0].constantExpr);
+      } else {
+        slice.sources.append(part->sources.begin(), part->sources.end());
+      }
     }
-
-    if (!lconst && !rconst) {
-      BitSlice slice{lo, hi, l.sources};
-      slice.sources.append(r.sources.begin(), r.sources.end());
+    if (constants.empty()) {
       result.pushPaddingSlice(std::move(slice));
       continue;
     }
 
-    auto const &mask = lconst ? *lconst : *rconst;
-    auto const &sources = lconst ? r.sources : l.sources;
-    auto isDominated = [&](uint64_t bit) {
-      return dominating &&
-             exactlyEqual(mask[static_cast<int32_t>(bit - lo)], *dominating);
+    auto known = constants[0].first;
+    for (size_t j = 1; j < constants.size(); ++j) {
+      known = foldBitwise(op, known, constants[j].first);
+    }
+    auto isConstant = [&](uint64_t bit) {
+      return slice.sources.empty() ||
+             (dominating &&
+              exactlyEqual(known[static_cast<int32_t>(bit - lo)], *dominating));
+    };
+    // The expression of the constant that a known bit came from.
+    auto originOf = [&](uint64_t bit) {
+      auto index = static_cast<int32_t>(bit - lo);
+      auto it = std::ranges::find_if(constants, [&](auto const &constant) {
+        return exactlyEqual(constant.first[index], known[index]);
+      });
+      return it != constants.end() ? it->second : constants[0].second;
     };
 
-    // Split the slice into runs of bits that the constant does or does not
-    // decide.
+    // Split the slice into runs of bits that are constant or not.
     for (auto runLo = lo; runLo < hi && result.size() <= maxBitwiseSlices;) {
-      auto dominated = isDominated(runLo);
+      auto constant = isConstant(runLo);
       auto runHi = runLo + 1;
-      while (runHi < hi && isDominated(runHi) == dominated) {
+      while (runHi < hi && isConstant(runHi) == constant) {
         ++runHi;
       }
-      if (dominated) {
-        pushConstant(mask.slice(static_cast<int32_t>(runHi - lo - 1),
-                                static_cast<int32_t>(runLo - lo)),
-                     runLo, runHi);
+      BitSlice run{runLo, runHi, {}};
+      if (constant) {
+        run.sources.emplace_back(BitSliceSource::makeConstant(
+            known.slice(static_cast<int32_t>(runHi - lo - 1),
+                        static_cast<int32_t>(runLo - lo)),
+            runLo, runHi, originOf(runLo)));
       } else {
-        result.pushPaddingSlice(BitSlice{runLo, runHi, sources});
+        run.sources = slice.sources;
       }
+      result.pushPaddingSlice(std::move(run));
       runLo = runHi;
     }
   }
   return result;
 }
 
-/// Decompose a bitwise expression, or an operand of one, into a list that
-/// starts at bit 0.
-auto buildBitwise(const Expression &expr, EvalContext &evalCtx,
-                  BumpAllocator &alloc, CutRegistry const *cuts)
+/// Invert the constants of @p list. Other sources are unaffected.
+auto complement(const BitSliceList &list) -> BitSliceList {
+  BitSliceList result;
+  for (auto slice : list) {
+    if (auto bits = constantBits(slice, slice.concatLo, slice.concatHi)) {
+      slice.sources[0] =
+          BitSliceSource::makeConstant(~*bits, slice.concatLo, slice.concatHi,
+                                       slice.sources[0].constantExpr);
+    }
+    result.pushPaddingSlice(std::move(slice));
+  }
+  return result;
+}
+
+void buildInto(BitSliceList &out, const Expression &expr, EvalContext &evalCtx,
+               BumpAllocator &alloc, CutRegistry const *cuts, BitwiseMode mode);
+
+/// Decompose an operand of a bitwise operator into a list starting at bit 0.
+auto buildBitwiseOperand(const Expression &expr, EvalContext &evalCtx,
+                         BumpAllocator &alloc, CutRegistry const *cuts)
     -> BitSliceList {
   BitSliceList result;
+  buildInto(result, expr, evalCtx, alloc, cuts, BitwiseMode::Combine);
+  return joinRepeatedSlices(dropPartialConstants(result));
+}
 
-  if (!isBitwise(expr)) {
-    // Fold constants first, as a parameter used as a mask is otherwise a
-    // named value like any other.
-    ConstantValue cv = expr.eval(evalCtx);
-    if (cv && cv.isInteger() && cv.integer().getBitWidth() == exprWidth(expr)) {
-      result.pushConstant(std::move(cv), expr);
-      return result;
-    }
-    return joinRepeatedSlices(readSignExtension(
-        BitSliceList::build(expr, evalCtx, alloc, /*enabled=*/true, cuts)));
-  }
-
+/// Decompose a bitwise expression into a list starting at bit 0, or return
+/// nullopt if it is to be kept opaque.
+auto buildBitwise(const Expression &expr, EvalContext &evalCtx,
+                  BumpAllocator &alloc, CutRegistry const *cuts)
+    -> std::optional<BitSliceList> {
+  BitSliceList result;
   if (expr.kind == ExpressionKind::UnaryOp) {
-    auto operand = buildBitwise(expr.as<UnaryExpression>().operand(), evalCtx,
-                                alloc, cuts);
-    for (auto slice : operand) {
-      if (auto bits = constantBits(slice, slice.concatLo, slice.concatHi)) {
-        slice.sources[0] = BitSliceSource::makeConstant(~*bits, slice.concatLo,
-                                                        slice.concatHi);
-      }
-      result.pushPaddingSlice(std::move(slice));
-    }
+    result = complement(buildBitwiseOperand(
+        expr.as<UnaryExpression>().operand(), evalCtx, alloc, cuts));
   } else {
-    auto const &binary = expr.as<BinaryExpression>();
-    auto left = buildBitwise(binary.left(), evalCtx, alloc, cuts);
-    auto right = buildBitwise(binary.right(), evalCtx, alloc, cuts);
-    if (left.width() == right.width()) {
-      result = combineBitwise(binary.op, left, right);
+    auto op = expr.as<BinaryExpression>().op;
+    std::vector<const Expression *> operands;
+    collectOperands(expr, op, operands);
+    std::vector<BitSliceList> lists;
+    lists.reserve(operands.size());
+    for (auto const *operand : operands) {
+      lists.push_back(buildBitwiseOperand(*operand, evalCtx, alloc, cuts));
+      if (lists.back().width() != exprWidth(expr)) {
+        return std::nullopt;
+      }
     }
+    result = combineBitwise(op, lists);
   }
-
   if (result.size() > maxBitwiseSlices || result.width() != exprWidth(expr)) {
-    BitSliceList opaque;
-    opaque.pushOpaque(expr);
-    return opaque;
+    return std::nullopt;
   }
   return result;
 }
 
 void buildInto(BitSliceList &out, const Expression &expr, EvalContext &evalCtx,
                BumpAllocator &alloc, CutRegistry const *cuts,
-               bool splitBitwise) {
+               BitwiseMode mode) {
+  // Fold constants first when they may be a mask, as a parameter is otherwise a
+  // named value like any other.
+  if (mode == BitwiseMode::Combine && expr.type->isIntegral()) {
+    ConstantValue cv = expr.eval(evalCtx);
+    if (cv && cv.isInteger() && cv.integer().getBitWidth() == exprWidth(expr)) {
+      out.pushConstant(std::move(cv), expr);
+      return;
+    }
+  }
   switch (expr.kind) {
   case ExpressionKind::NamedValue:
   case ExpressionKind::HierarchicalValue:
@@ -357,7 +464,7 @@ void buildInto(BitSliceList &out, const Expression &expr, EvalContext &evalCtx,
     auto const &concat = expr.as<ConcatenationExpression>();
     auto const &operands = concat.operands();
     for (auto it = operands.rbegin(); it != operands.rend(); ++it) {
-      buildInto(out, **it, evalCtx, alloc, cuts, splitBitwise);
+      buildInto(out, **it, evalCtx, alloc, cuts, mode);
     }
     break;
   }
@@ -384,7 +491,7 @@ void buildInto(BitSliceList &out, const Expression &expr, EvalContext &evalCtx,
       break;
     }
     for (int64_t i = 0; i < count; ++i) {
-      buildInto(out, rep.concat(), evalCtx, alloc, cuts, splitBitwise);
+      buildInto(out, rep.concat(), evalCtx, alloc, cuts, mode);
     }
     break;
   }
@@ -403,14 +510,20 @@ void buildInto(BitSliceList &out, const Expression &expr, EvalContext &evalCtx,
         out.pushConstant(std::move(cv), expr);
         break;
       }
+      // The bits of a streaming concat, string or unpacked operand do not map
+      // one to one onto the result.
+      if (!inner.type->isIntegral()) {
+        out.pushOpaque(expr);
+        break;
+      }
     }
     if (outerWidth == innerWidth) {
-      buildInto(out, inner, evalCtx, alloc, cuts, splitBitwise);
+      buildInto(out, inner, evalCtx, alloc, cuts, mode);
       break;
     }
     if (outerWidth > innerWidth) {
       // Emit operand's slices first (LSB), then padding (MSB).
-      buildInto(out, inner, evalCtx, alloc, cuts, splitBitwise);
+      buildInto(out, inner, evalCtx, alloc, cuts, mode);
       uint64_t lo = out.width();
       uint64_t padWidth = outerWidth - innerWidth;
       BitSlice pad{lo, lo + padWidth, {}};
@@ -420,8 +533,10 @@ void buildInto(BitSliceList &out, const Expression &expr, EvalContext &evalCtx,
       bool isSignExt = conv.conversionKind == ConversionKind::Propagated
                            ? conv.type->isSigned()
                            : inner.type->isSigned();
-      if (isSignExt) {
-        pad.sources.emplace_back(BitSliceSource::makePadding(isSignExt, inner));
+      if (isSignExt && mode == BitwiseMode::Combine && lo > 0) {
+        pad.sources = signBitSources(out[out.size() - 1], padWidth);
+      } else if (isSignExt) {
+        pad.sources.emplace_back(BitSliceSource::makePadding(isSignExt));
       } else {
         // Zero-extension drives the padding bits with a constant zero.
         ConstantValue zero =
@@ -458,13 +573,19 @@ void buildInto(BitSliceList &out, const Expression &expr, EvalContext &evalCtx,
     }
     // A known condition with no X bits selects one arm; the other is dead.
     if (auto const *known = cond.knownSide()) {
-      buildInto(out, *known, evalCtx, alloc, cuts, splitBitwise);
+      buildInto(out, *known, evalCtx, alloc, cuts, mode);
       break;
     }
-    BitSliceList l = readSignExtension(BitSliceList::build(
-        left, evalCtx, alloc, /*enabled=*/true, cuts, splitBitwise));
-    BitSliceList r = readSignExtension(BitSliceList::build(
-        right, evalCtx, alloc, /*enabled=*/true, cuts, splitBitwise));
+    // The high bits of a sign-extended arm depend on its sign bit. They have
+    // no driver, but an opaque arm reading the same value would still give the
+    // dependency. Splitting that arm would lose it, so read the sign bit.
+    if (mode == BitwiseMode::Split && (hasBitwise(left) || hasBitwise(right))) {
+      mode = BitwiseMode::Combine;
+    }
+    BitSliceList l;
+    BitSliceList r;
+    buildInto(l, left, evalCtx, alloc, cuts, mode);
+    buildInto(r, right, evalCtx, alloc, cuts, mode);
     if (l.width() != r.width()) {
       out.pushOpaque(expr);
       break;
@@ -512,17 +633,19 @@ void buildInto(BitSliceList &out, const Expression &expr, EvalContext &evalCtx,
         break;
       }
     }
-    if (splitBitwise && isBitwise(expr) && !hasWrite(expr)) {
-      auto baseOffset = out.width();
-      for (auto slice : buildBitwise(expr, evalCtx, alloc, cuts)) {
-        slice.concatLo += baseOffset;
-        slice.concatHi += baseOffset;
-        for (auto &src : slice.sources) {
-          src = translate(std::move(src), baseOffset);
+    if (mode != BitwiseMode::Keep && isBitwise(expr)) {
+      if (auto list = buildBitwise(expr, evalCtx, alloc, cuts)) {
+        auto baseOffset = out.width();
+        for (auto slice : *list) {
+          slice.concatLo += baseOffset;
+          slice.concatHi += baseOffset;
+          for (auto &src : slice.sources) {
+            src = translate(std::move(src), baseOffset);
+          }
+          out.pushPaddingSlice(std::move(slice));
         }
-        out.pushPaddingSlice(std::move(slice));
+        break;
       }
-      break;
     }
     out.pushOpaque(expr);
     break;
@@ -628,7 +751,9 @@ auto BitSliceList::build(const Expression &expr, EvalContext &evalCtx,
     result.pushOpaque(expr);
     return result;
   }
-  buildInto(result, expr, evalCtx, alloc, cuts, splitBitwise);
+  buildInto(result, expr, evalCtx, alloc, cuts,
+            splitBitwise && !hasWrite(expr) ? BitwiseMode::Split
+                                            : BitwiseMode::Keep);
   return result;
 }
 

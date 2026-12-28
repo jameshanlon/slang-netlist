@@ -376,7 +376,8 @@ void PortConnectionHandler::drivePortSegment(Segment const &seg, bool isOutput,
 
   for (auto const &src : seg.rhsSources) {
     switch (src.kind) {
-    case BitSliceSource::Kind::Lsp: {
+    case BitSliceSource::Kind::Lsp:
+    case BitSliceSource::Kind::TopBit: {
       auto const &path = *src.path;
       auto const *root = path.rootSymbol();
       if (root == nullptr) {
@@ -393,6 +394,9 @@ void PortConnectionHandler::drivePortSegment(Segment const &seg, bool isOutput,
       auto lo = static_cast<int32_t>(path.lspBounds.first + offset);
       auto hi =
           static_cast<int32_t>(path.lspBounds.first + offset + segWidth - 1);
+      if (src.kind == BitSliceSource::Kind::TopBit) {
+        lo = hi = static_cast<int32_t>(path.lspBounds.second);
+      }
       DriverBitRange mapped{lo, hi};
       for (auto *portNode : portNodes) {
         if (isOutput) {

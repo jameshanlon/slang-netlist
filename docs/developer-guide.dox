@@ -552,7 +552,8 @@ and recognises five structural kinds; everything else collapses to a single
   conversions emit the operand's slices first followed by a
   @c BitSliceSource::Kind::Padding slice for the extension bits, which
   produce no edges. Narrowing conversions cannot be represented in a
-  pass-through slice list and fall back to opaque.
+  pass-through slice list and fall back to opaque, as do conversions of a
+  non-integral operand to an integral type.
 - @c ConditionalOp (@c \?:): only when both arms and the result have the
   same selectable width and the condition has no pattern. Both arms are
   re-segmented onto a shared cut-point grid and the condition expression is
@@ -562,14 +563,16 @@ and recognises five structural kinds; everything else collapses to a single
   no edges.
 - Bitwise operators (@c &, @c |, @c ^, @c ~^ and @c ~): only when the
   operands have the same width as the result. The operands are re-segmented
-  onto a shared cut-point grid and each slice takes the sources of both. A
-  constant operand contributes no source; where it decides the result, the
-  slice becomes that constant and the other operand's sources are dropped.
-  A sign-extended operand is read in full by its extension bits. Copies of
-  one bit, as in <tt>{64{sel}} & d</tt>, are joined into one opaque slice
+  onto a shared cut-point grid and each slice takes the sources of them all.
+  A constant operand contributes no source; where it decides the result, the
+  slice becomes that constant and the other operands' sources are dropped.
+  The extension bits of a sign-extended operand read its sign bit, here and in
+  the arms of a @c \?: that contains a decomposed bitwise operator. Copies of
+  one bit, as in <tt>{64{sel}} & d</tt>, are joined into one slice
   first so that they do not split the other operand. The expression stays
-  opaque if it would need more than 64 slices, if an operand writes a
-  variable, or if @c expandOperations is set.
+  opaque if it would need more than 64 slices, if the assignment's right-hand
+  side writes a variable, as in <tt>t++ & m</tt>, or, in an assignment, if
+  @c expandOperations is set.
 
 For port connections @c NetlistBuilder::buildPortSliceList builds the formal
 side from the @c Port nodes already registered for the symbol (one or more
@@ -899,7 +902,10 @@ assign y = (c ? (a & b) : (a | b)) & mask;
 @endcode
 
 Enabling expansion therefore never drops a dependency that the default path
-records, and only adds operator nodes along paths that already existed.
+records, except through an automatic variable that is an operand of a bitwise
+operator, which is only read when the operator is split. It adds operator nodes
+along paths that already existed, and brings back the paths that resolving
+bitwise operators bit by bit removes.
 
 @subsubsection internals-operations-cost Cost
 

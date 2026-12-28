@@ -251,3 +251,39 @@ endmodule
   CombLoops combLoops(test.graph);
   CHECK(combLoops.getAllLoops().size() == 1);
 }
+
+TEST_CASE("Sign extension reads only the sign bit", "[CombLoop]") {
+  std::vector<std::string> const cases = {"c ? n : p", "c ? n : (p & q)",
+                                          "n & p"};
+  for (auto const &rhs : cases) {
+    DYNAMIC_SECTION(rhs) {
+      auto const tree = R"(
+module m(input logic c, input logic signed [3:0] p, q,
+         output logic signed [3:0] y);
+  logic signed [1:0] n;
+  assign n = {p[0], y[3]};
+  assign y = )" + rhs + R"(;
+endmodule
+)";
+      const NetlistTest test(tree);
+      CombLoops combLoops(test.graph);
+      CHECK(combLoops.getAllLoops().empty());
+    }
+  }
+}
+
+TEST_CASE("A loop through a replicated automatic select is reported",
+          "[CombLoop]") {
+  auto const &tree = (R"(
+module m(input logic [3:0] d, output logic [3:0] o);
+  always_comb begin
+    automatic logic sel;
+    sel = o[3];
+    o = {4{sel}} & d;
+  end
+endmodule
+)");
+  const NetlistTest test(tree);
+  CombLoops combLoops(test.graph);
+  CHECK(combLoops.getAllLoops().size() == 1);
+}

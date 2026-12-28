@@ -398,6 +398,11 @@ void DataFlowAnalysis::handle(ast::AssignmentExpression const &expr) {
         case BitSliceSource::Kind::Lsp:
           driveRhsLspSegment(src, seg);
           break;
+        case BitSliceSource::Kind::TopBit: {
+          auto bit = static_cast<int32_t>(src.path->lspBounds.second);
+          handleRvalue(*src.path->rootSymbol(), *src.path->lsp, {bit, bit});
+          break;
+        }
         case BitSliceSource::Kind::Opaque: {
           auto savedLVal = isLValue;
           isLValue = false;

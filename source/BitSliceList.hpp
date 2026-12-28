@@ -43,7 +43,8 @@ public:
   /// has registered cut hints (see CutRegistry).
   ///
   /// When @p splitBitwise is false, bitwise operators are kept opaque so that
-  /// operator expansion sees them whole.
+  /// operator expansion sees them whole. They are also kept opaque when
+  /// @p expr writes a variable, as each write must be visited once.
   static auto build(const ast::Expression &expr, ast::EvalContext &evalCtx,
                     BumpAllocator &alloc, bool enabled = true,
                     CutRegistry const *cuts = nullptr, bool splitBitwise = true)

@@ -26,10 +26,13 @@ struct BitSliceSource {
     /// select / member-access path that resolves to a ValueSymbol root).
     Lsp,
     /// The source is the sign bit (sign-extension) of a widening
-    /// conversion. Produces no dependency edges, unless it is combined with
-    /// another value, where it reads the extended operand as an `Opaque`
-    /// source. Zero-extension is represented as `Constant` instead.
+    /// conversion. Produces no dependency edges. Zero-extension is
+    /// represented as `Constant` instead.
     Padding,
+    /// The source is the top bit of an LSP expression, read by every bit of
+    /// the owning slice, as in a replicated bit. Used in place of `Padding`
+    /// where sign-extension bits are combined with other bits.
+    TopBit,
     /// The source is an arbitrary expression (arithmetic, call, streaming
     /// concat, non-constant select, or a conditional operator's condition).
     /// Any LSPs inside fan into the full bit range of the slice owning
@@ -46,12 +49,11 @@ struct BitSliceSource {
   };
 
   Kind kind = Kind::Opaque;
-  const ast::ValuePath *path = nullptr; // Lsp
-  // Opaque: the expression. Padding: the operand being extended.
-  const ast::Expression *opaqueExpr = nullptr;
-  NetlistNode *portNode = nullptr; // PortNode
-  bool padIsSignExtension = false; // Padding
-  ConstantValue constantValue;     // Constant
+  const ast::ValuePath *path = nullptr;        // Lsp, TopBit
+  const ast::Expression *opaqueExpr = nullptr; // Opaque
+  NetlistNode *portNode = nullptr;             // PortNode
+  bool padIsSignExtension = false;             // Padding
+  ConstantValue constantValue;                 // Constant
   // Constant: optional source expression for diagnostics/location. Null
   // for synthetic constants (e.g. zero-extension padding).
   const ast::Expression *constantExpr = nullptr;
@@ -82,11 +84,9 @@ struct BitSliceSource {
     return s;
   }
 
-  static auto makePadding(bool isSignExtension, const ast::Expression &operand)
-      -> BitSliceSource {
+  static auto makePadding(bool isSignExtension) -> BitSliceSource {
     BitSliceSource s;
     s.kind = Kind::Padding;
-    s.opaqueExpr = &operand;
     s.padIsSignExtension = isSignExtension;
     return s;
   }

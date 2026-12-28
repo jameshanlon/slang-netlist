@@ -1023,3 +1023,44 @@ endmodule
     CHECK(test.pathExists("m.c", "m.z"));
   }
 }
+
+TEST_CASE("A write inside a masked bitwise operand is kept", "[Bugs]") {
+  auto const &tree = (R"(
+module m(input logic [3:0] a, output logic [3:0] y, z);
+  logic [3:0] t;
+  always_comb begin
+    t = a;
+    y = (t++) & 4'b0000;
+    z = t;
+  end
+endmodule
+)");
+  const NetlistTest test(tree);
+  CHECK(test.pathExists("m.a", "m.z"));
+}
+
+TEST_CASE("A mask keeps the dependencies of a cast from a non-integral value",
+          "[Bug]") {
+  std::vector<std::string> const cases = {"t8'({<<{b}})", "t8'(v)", "t8'(s)"};
+  for (auto const &cast : cases) {
+    DYNAMIC_SECTION(cast) {
+      auto const tree = R"(
+module m(input logic [7:0] a, b, output logic y);
+  typedef logic [7:0] t8;
+  struct { logic [3:0] h, l; } v;
+  string s;
+  logic [7:0] t;
+  assign v.h = b[7:4];
+  assign v.l = b[3:0];
+  always_comb s = string'(b);
+  assign t = a & )" + cast +
+                        R"(;
+  assign y = t[5];
+endmodule
+)";
+      const NetlistTest test(tree);
+      CHECK(test.pathExists("m.a", "m.y"));
+      CHECK(test.pathExists("m.b", "m.y"));
+    }
+  }
+}

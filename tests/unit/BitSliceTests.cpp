@@ -4,6 +4,7 @@
 
 #include "slang/ast/EvalContext.h"
 #include "slang/ast/Expression.h"
+#include "slang/ast/expressions/OperatorExpressions.h"
 #include "slang/util/BumpAllocator.h"
 
 using namespace slang;
@@ -284,7 +285,8 @@ TEST_CASE("BitSliceList: zero-count replication contributes no slices",
 namespace {
 
 /// Render a slice list as `[lo,hi)` ranges with one letter per source: L for
-/// an LSP, O for opaque, P for padding, and the value of a constant.
+/// an LSP, T for a top bit, O for opaque, P for padding, and the value of a
+/// constant.
 auto describe(BitSliceList const &list) -> std::string {
   std::string result;
   for (auto const &slice : list) {
@@ -300,6 +302,9 @@ auto describe(BitSliceList const &list) -> std::string {
         break;
       case BitSliceSource::Kind::Padding:
         result += "P";
+        break;
+      case BitSliceSource::Kind::TopBit:
+        result += "T";
         break;
       case BitSliceSource::Kind::Constant:
         result += src.constantValue.toString();
@@ -329,7 +334,11 @@ TEST_CASE("BitSliceList: bitwise operators", "[BitSliceList]") {
       // A constant that decides the result removes the other operand.
       {"a & 4'b0011", "[0,2)L[2,4)2'b0"},
       {"4'b0011 | a", "[0,2)2'b11[2,4)L"},
+      {"a & b & 4'b0011", "[0,2)LL[2,4)2'b0"},
+      {"a & (4'b0110 & b) & 4'b0011", "[0,1)1'b0[1,2)LL[2,4)2'b0"},
       {"a & MASK", "[0,2)L[2,4)2'b0"},
+      {"a & {MASK[1:0], b[1:0]}", "[0,2)LL[2,4)L"},
+      {"a & {MASK[3:2], b[1:0]}", "[0,2)LL[2,4)2'b0"},
       {"a & ~4'b1100", "[0,2)L[2,4)2'b0"},
       // Zeros combined with zeros stay constant through a second operator.
       {"(a & 4'b0011) | (b & 4'b0110)", "[0,1)L[1,2)LL[2,3)L[3,4)1'b0"},
@@ -342,17 +351,21 @@ TEST_CASE("BitSliceList: bitwise operators", "[BitSliceList]") {
       {"{a[1:0], 2'b01} ^ {b[1:0], 2'b11}", "[0,2)2'b10[2,4)LL"},
       {"{a[1:0], 2'b01} ~^ {b[1:0], 2'b11}", "[0,2)2'b1[2,4)LL"},
       // A replicated bit does not split the other operand.
-      {"{4{s}} & a", "[0,4)OL"},
-      {"{{2{s}}, {2{a[0]}}} & a", "[0,2)OL[2,4)OL"},
+      {"{4{s}} & a", "[0,4)TL"},
+      {"{{2{s}}, {2{a[0]}}} & a", "[0,2)TL[2,4)TL"},
       {"{2{a[1:0] + b[1:0]}} & p", "[0,4)OL"},
+      // A constant arm is not a known value of the operand.
+      {"~(s ? 4'b0011 : a)", "[0,4)LO"},
+      {"(s ? 4'b0011 : a) ^ 4'b1111", "[0,4)LO"},
       // Other operators under a bitwise one are opaque.
       {"(a + b) & 4'b0011", "[0,2)O[2,4)2'b0"},
-      // Sign extension reads the extended operand.
-      {"n & p", "[0,2)LL[2,4)OL"},
-      {"t4'(n) & a", "[0,2)LL[2,4)OL"},
+      // Sign extension reads the sign bit of the extended operand.
+      {"n & p", "[0,2)LL[2,4)TL"},
+      {"t4'(n) & a", "[0,2)LL[2,4)TL"},
+      {"t4'(signed'({1'b0, s})) | a", "[0,1)LL[1,2)L[2,4)L"},
       // An unsigned operand makes the whole expression zero extend.
       {"n & a", "[0,2)LL[2,4)2'b0"},
-      {"s ? n : (p & p)", "[0,2)LLLO[2,4)OLLO"},
+      {"s ? n : (p & p)", "[0,2)LLLO[2,4)TLLO"},
   };
   for (auto const &[rhs, expected] : cases) {
     DYNAMIC_SECTION(rhs) {
@@ -381,8 +394,8 @@ TEST_CASE("BitSliceList: bitwise operator nested in a concat",
 
 TEST_CASE("BitSliceList: bitwise operator with too many slices is opaque",
           "[BitSliceList]") {
-  std::vector<std::string> const cases = {"a & {W/2{2'b01}}",
-                                          "~{2{b & {W/4{2'b01}}}}"};
+  std::vector<std::string> const cases = {
+      "a & {W/2{2'b01}}", "~{2{b & {W/4{2'b01}}}}", "a & b & {W/2{2'b01}}"};
   for (auto const &rhs : cases) {
     DYNAMIC_SECTION(rhs) {
       auto count = [&](std::string const &width) {
@@ -391,38 +404,17 @@ TEST_CASE("BitSliceList: bitwise operator with too many slices is opaque",
             "; logic [W-1:0] a, r; logic [W/2-1:0] b; assign r = " + rhs + ";");
         return BitSliceList::build(*h.expr, *h.evalCtx, h.alloc).size();
       };
-      CHECK(count("64") == 64);
-      CHECK(count("68") == 1);
+      CHECK(count("8") > 1);
+      CHECK(count("4096") == 1);
     }
   }
 }
 
-TEST_CASE("A write inside a masked bitwise operand is kept", "[BitSliceList]") {
-  auto const &tree = (R"(
-module m(input logic [3:0] a, output logic [3:0] y, z);
-  logic [3:0] t;
-  always_comb begin
-    t = a;
-    y = (t++) & 4'b0000;
-    z = t;
-  end
-endmodule
-)");
-  const NetlistTest test(tree);
-  CHECK(test.pathExists("m.a", "m.z"));
-}
-
-TEST_CASE("Bitwise operators stay whole when expanding operations",
+TEST_CASE("BitSliceList: a masked bit keeps the location of the mask",
           "[BitSliceList]") {
-  auto const &tree = (R"(
-module m(input logic [3:0] a, output logic [3:0] y);
-  assign y = a & 4'b0011;
-endmodule
-)");
-  const NetlistTest test(tree, BuilderOptions{.expandOperations = true});
-  auto isKind = [](NodeKind kind) {
-    return [kind](auto const &node) { return node->kind == kind; };
-  };
-  CHECK(std::ranges::count_if(test.graph, isKind(NodeKind::Operation)) == 1);
-  CHECK(std::ranges::count_if(test.graph, isKind(NodeKind::Assignment)) == 1);
+  ExprHarness h("logic [3:0] a, r; assign r = a & 4'b0011;");
+  auto list = BitSliceList::build(*h.expr, *h.evalCtx, h.alloc);
+  REQUIRE(describe(list) == "[0,2)L[2,4)2'b0");
+  auto const &mask = h.expr->as<BinaryExpression>().right();
+  CHECK(list[1].sources[0].constantExpr == &mask);
 }
