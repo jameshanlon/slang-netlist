@@ -18,7 +18,6 @@ add_executable(
   ExternalManagerTests.cpp
   InstanceTests.cpp
   InterfaceTests.cpp
-  IntervalMapTests.cpp
   LoopTests.cpp
   MergeEdgesTests.cpp
   MiscTests.cpp

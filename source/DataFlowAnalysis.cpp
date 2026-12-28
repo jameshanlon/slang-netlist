@@ -101,12 +101,6 @@ void DataFlowAnalysis::handleRvalue(ast::ValueSymbol const &symbol,
   DEBUG_PRINT("Handle R-value: {}{}\n", symbol.name, toString(bounds));
   auto &currState = getState();
 
-  // Track which parts of the R-value have been assigned within this
-  // procedural block. Only the extent of its intervals matters, not the
-  // values they map to.
-  DriverMap::IntervalMapType rvalueMap;
-  rvalueMap.insert(bounds.toPair(), 0, rvalueMapAllocator);
-
   auto symbolSlot = slots.find(symbol);
 
   if (!symbolSlot.has_value() ||
@@ -134,58 +128,26 @@ void DataFlowAnalysis::handleRvalue(ast::ValueSymbol const &symbol,
   // hierarchicalPath/FileTable work during DFA.
   auto symbolRef = builder.toSymbolRef(symbol);
 
-  for (auto it = definitions.find(bounds); it != definitions.end(); it++) {
-
-    auto itBounds = it.bounds();
-    auto handle = *it;
-    auto const &driverList = definitions.getDriverList(handle);
-
-    // Definition bounds completely contains R-value bounds.
-    // Ie. the definition covers the R-value.
-    //   Rvalue       |----|
-    //   Definition |----------|
-    if (ConstantRange(itBounds).contains(bounds)) {
-
-      // Add an edge from the definition node to the current node
-      // using it.
-      SLANG_ASSERT(currState.node != nullptr);
-      builder.addDriversToNode(driverList, *currState.node, symbolRef, bounds);
-
-      // All done, exit early.
-      return;
-    }
-
-    // R-value bounds completely contain a definition bounds.
-    // Ie. a definition contributes to the R-value.
-    //   Rvalue     |----------|
-    //   Definition   |----|
-    if (bounds.contains(ConstantRange(itBounds))) {
-
-      // Add an edge from the definition node to the current node
-      // using it.
-      builder.addDriversToNode(driverList, *currState.node, symbolRef, bounds);
-
-      // Examine the next definition in the next iteration.
-    }
-  }
-
-  // Calculate the difference between the R-value map and the
-  // definitions provided in this procedural block. That leaves the
-  // parts of the R-value that are defined outside of this procedural
-  // block.
-  rvalueMap = IntervalMapUtils::difference(rvalueMap, definitions.intervals(),
-                                           rvalueMapAllocator);
-
-  // If we get to this point, rvalueMap holds the intervals of the R-value
-  // that are assigned outside of this procedural block. Then, we
-  // add a pending R-values to the list of pending ones to be
-  // processed after all drivers have been visited.
-
-  for (auto it = rvalueMap.begin(); it != rvalueMap.end(); ++it) {
-    auto itBounds = it.bounds();
-    auto *node = currState.node != nullptr ? currState.node : externalNode;
-    builder.addRvalue(getEvalContext(), symbol, lsp,
-                      {itBounds.first, itBounds.second}, node);
+  // Every definition that overlaps the R-value drives the bits they share.
+  // The gaps between them are defined outside this procedural block, so they
+  // are resolved once all drivers have been visited.
+  auto addPending = [&](int32_t lower, int32_t upper) {
+    builder.addRvalue(getEvalContext(), symbol, lsp, {lower, upper},
+                      currState.node);
+  };
+  auto next = bounds.lower();
+  definitions.forEachInterval(
+      bounds, [&](DriverBitRange defBounds, DriverList const &drivers) {
+        auto overlap = bounds.intersection(defBounds);
+        SLANG_ASSERT(overlap.has_value());
+        builder.addDriversToNode(drivers, *currState.node, symbolRef, *overlap);
+        if (overlap->lower() > next) {
+          addPending(next, overlap->lower() - 1);
+        }
+        next = overlap->upper() + 1;
+      });
+  if (next <= bounds.upper()) {
+    addPending(next, bounds.upper());
   }
 }
 
