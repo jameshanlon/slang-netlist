@@ -338,9 +338,13 @@ TEST_CASE("BitSliceList: bitwise operators", "[BitSliceList]") {
       // No constant decides an exclusive or.
       {"a ^ 4'b0011", "[0,4)L"},
       {"a ~^ 4'b0011", "[0,4)L"},
+      // Constant bits of both operands are combined.
+      {"{a[1:0], 2'b01} ^ {b[1:0], 2'b11}", "[0,2)2'b10[2,4)LL"},
+      {"{a[1:0], 2'b01} ~^ {b[1:0], 2'b11}", "[0,2)2'b1[2,4)LL"},
       // A replicated bit does not split the other operand.
       {"{4{s}} & a", "[0,4)OL"},
       {"{{2{s}}, {2{a[0]}}} & a", "[0,2)OL[2,4)OL"},
+      {"{2{a[1:0] + b[1:0]}} & p", "[0,4)OL"},
       // Other operators under a bitwise one are opaque.
       {"(a + b) & 4'b0011", "[0,2)O[2,4)2'b0"},
       // Sign extension reads the extended operand.
