@@ -414,10 +414,12 @@ void buildInto(BitSliceList &out, const Expression &expr, EvalContext &evalCtx,
       uint64_t lo = out.width();
       uint64_t padWidth = outerWidth - innerWidth;
       BitSlice pad{lo, lo + padWidth, {}};
-      // Stricter than the propagated-type rule in LRM 11.8.2, which
-      // only requires the outer type to be signed; keep the conjunctive
-      // form until a consumer reads padIsSignExtension.
-      bool isSignExt = inner.type->isSigned() && conv.type->isSigned();
+      // The operand's own type decides how it is extended, except that a
+      // conversion propagated from the enclosing expression uses the
+      // propagated type (LRM 11.8.2).
+      bool isSignExt = conv.conversionKind == ConversionKind::Propagated
+                           ? conv.type->isSigned()
+                           : inner.type->isSigned();
       if (isSignExt) {
         pad.sources.emplace_back(BitSliceSource::makePadding(isSignExt, inner));
       } else {

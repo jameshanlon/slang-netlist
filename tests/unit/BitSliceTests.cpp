@@ -347,10 +347,14 @@ TEST_CASE("BitSliceList: bitwise operators", "[BitSliceList]") {
       {"(a + b) & 4'b0011", "[0,2)O[2,4)2'b0"},
       // Sign extension reads the extended operand.
       {"n & p", "[0,2)LL[2,4)OL"},
+      {"t4'(n) & a", "[0,2)LL[2,4)OL"},
+      // An unsigned operand makes the whole expression zero extend.
+      {"n & a", "[0,2)LL[2,4)2'b0"},
       {"s ? n : (p & p)", "[0,2)LLLO[2,4)OLLO"},
   }));
   CAPTURE(rhs);
-  ExprHarness h("localparam logic [3:0] MASK = 4'b0011; logic s; "
+  ExprHarness h("typedef logic [3:0] t4; "
+                "localparam logic [3:0] MASK = 4'b0011; logic s; "
                 "logic signed [1:0] n; logic signed [3:0] p; "
                 "logic [3:0] a, b, r; assign r = " +
                 rhs + ";");

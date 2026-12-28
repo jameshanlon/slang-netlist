@@ -232,3 +232,18 @@ endmodule
   const NetlistTest test(tree);
   CHECK(CombLoops(test.graph).getAllLoops().size() == 1);
 }
+
+TEST_CASE("A loop through a signed operand cast to a wider unsigned type is "
+          "reported",
+          "[CombLoop]") {
+  auto const &tree = (R"(
+module m(input logic en, output logic [3:0] o);
+  typedef logic [3:0] t4;
+  logic signed [1:0] n;
+  assign n = {o[3], en};
+  assign o = t4'(n) & 4'b1000;
+endmodule
+)");
+  const NetlistTest test(tree);
+  CHECK(CombLoops(test.graph).getAllLoops().size() == 1);
+}
