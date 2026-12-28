@@ -1,6 +1,8 @@
 #include "Test.hpp"
 #include "netlist/CombLoops.hpp"
 
+#include <catch2/generators/catch_generators.hpp>
+
 TEST_CASE("A simple combinational loop", "[CombLoop]") {
   auto const &tree = (R"(
 module t(input x, output y);
@@ -169,4 +171,49 @@ endmodule
   const NetlistTest test(tree);
   CombLoops combLoops(test.graph);
   CHECK(combLoops.getAllLoops().empty());
+}
+
+TEST_CASE("No combinational loop through the dead arm of a constant ?: in a "
+          "port connection",
+          "[CombLoop]") {
+  auto const &tree = (R"(
+module t(input logic x, output logic z);
+  assign z = x;
+endmodule
+module m #(parameter bit LATE = 1)
+          (input logic clk, input logic a, output logic y);
+  logic gnt_q, done;
+  always_ff @(posedge clk) gnt_q <= done;
+  t u(.x((LATE ? gnt_q : done) & a), .z(done));
+  assign y = done;
+endmodule
+)");
+  auto resolveAssignBits = GENERATE(true, false);
+  const NetlistTest test(
+      tree, BuilderOptions{.resolveAssignBits = resolveAssignBits});
+  CombLoops combLoops(test.graph);
+  CHECK(combLoops.getAllLoops().empty());
+  CHECK(test.pathExists("m.gnt_q", "m.u.x"));
+}
+
+TEST_CASE("No combinational loop through a short-circuited operand in a "
+          "port connection",
+          "[CombLoop]") {
+  auto const &tree = (R"(
+module t(input logic x, output logic z);
+  assign z = x;
+endmodule
+module m #(parameter bit EN = 0)
+          (input logic a, output logic y);
+  logic done;
+  t u(.x((EN && done) || a), .z(done));
+  assign y = done;
+endmodule
+)");
+  auto resolveAssignBits = GENERATE(true, false);
+  const NetlistTest test(
+      tree, BuilderOptions{.resolveAssignBits = resolveAssignBits});
+  CombLoops combLoops(test.graph);
+  CHECK(combLoops.getAllLoops().empty());
+  CHECK(test.pathExists("m.a", "m.u.x"));
 }
