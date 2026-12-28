@@ -1023,3 +1023,44 @@ endmodule
     CHECK(test.pathExists("m.c", "m.z"));
   }
 }
+
+TEST_CASE("Issue 170: an unrolled read-modify-write is not a combinational "
+          "loop",
+          "[Bugs]") {
+  // Each iteration reads the definition the previous one wrote, so the
+  // iterations chain rather than each looping back on itself.
+  auto const &tree = R"(
+module m(input logic [7:0] g, output logic [7:0] b);
+  always_comb begin
+    b = 8'd0;
+    for (int i = 0; i < 4; i = i + 1)
+      b = b ^ g;
+  end
+endmodule
+)";
+  for (auto resolveAssignBits : {false, true}) {
+    NetlistTest test(tree,
+                     BuilderOptions{.resolveAssignBits = resolveAssignBits});
+    CHECK(test.pathExists("m.g", "m.b"));
+    CombLoops combLoops(test.graph);
+    CHECK(combLoops.getAllLoops().empty());
+  }
+}
+
+TEST_CASE("Issue 170: an assignment reading only its own output is a "
+          "combinational loop",
+          "[Bugs]") {
+  // With no earlier definition in the block, the read sees the block's own
+  // output, which is a genuine combinational loop.
+  auto const &tree = R"(
+module m(input logic h, output logic c);
+  always_comb c = c | h;
+endmodule
+)";
+  for (auto resolveAssignBits : {false, true}) {
+    NetlistTest test(tree,
+                     BuilderOptions{.resolveAssignBits = resolveAssignBits});
+    CombLoops combLoops(test.graph);
+    CHECK(combLoops.getAllLoops().size() == 1);
+  }
+}

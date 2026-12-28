@@ -92,22 +92,6 @@ endmodule
   CHECK(cycles.size() == 1);
 }
 
-TEST_CASE("A procedural assignment that reads its own target", "[CombLoop]") {
-  // With no earlier definition in the block, the read sees the block's own
-  // output, which is a genuine combinational loop.
-  auto const &tree = (R"(
-module m(input logic h, output logic c);
-  always_comb c = c | h;
-endmodule
-)");
-  for (auto resolveAssignBits : {false, true}) {
-    NetlistTest test(tree,
-                     BuilderOptions{.resolveAssignBits = resolveAssignBits});
-    CombLoops combLoops(test.graph);
-    CHECK(combLoops.getAllLoops().size() == 1);
-  }
-}
-
 TEST_CASE("No combinational loop with self assignment", "[CombLoop]") {
   // Test that a self assignment does not create a combinational loop.
   auto const &tree = (R"(
