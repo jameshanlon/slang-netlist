@@ -247,22 +247,53 @@ TEST_CASE("DriverMap forEachInterval visits only overlapping intervals",
   CHECK(visited == std::vector<std::pair<int32_t, int32_t>>{{0, 3}, {4, 7}});
 }
 
-TEST_CASE("DriverMap clone is independent", "[DriverMap]") {
+TEST_CASE("DriverMap copy is independent", "[DriverMap]") {
   Fixture fixture;
   DriverMap map;
   fixture.apply(map, {{7, 0}, {A}, R});
 
-  auto cloned = map.clone();
+  auto copy = map;
   fixture.apply(map, {{3, 0}, {B}, R});
-  fixture.apply(cloned, {{7, 4}, {C}, M});
+  fixture.apply(copy, {{7, 4}, {C}, M});
 
   CHECK(fixture.snapshot(map) ==
         std::vector<Interval>{{{0, 3}, {B}}, {{4, 7}, {A}}});
-  CHECK(fixture.snapshot(cloned) ==
+  CHECK(fixture.snapshot(copy) ==
         std::vector<Interval>{{{0, 3}, {A}}, {{4, 7}, {A, C}}});
 }
 
-TEST_CASE("DriverMap clone of an empty map is empty", "[DriverMap]") {
+TEST_CASE("DriverMap merge unions the drivers of each range", "[DriverMap]") {
+  Fixture fixture;
   DriverMap map;
-  CHECK(map.clone().empty());
+  fixture.apply(map, {{7, 0}, {A}, R});
+  auto other = map;
+  fixture.apply(other, {{3, 0}, {B}, R});
+
+  map.merge(other);
+  CHECK(fixture.snapshot(map) ==
+        std::vector<Interval>{{{0, 3}, {A, B}}, {{4, 7}, {A}}});
+  CHECK(fixture.snapshot(other) ==
+        std::vector<Interval>{{{0, 3}, {B}}, {{4, 7}, {A}}});
+}
+
+TEST_CASE("DriverMap merge with an unwritten copy leaves it unchanged",
+          "[DriverMap]") {
+  Fixture fixture;
+  DriverMap map;
+  fixture.apply(map, {{7, 0}, {A}, R});
+  auto copy = map;
+
+  map.merge(copy);
+  CHECK(fixture.snapshot(map) == std::vector<Interval>{{{0, 7}, {A}}});
+}
+
+TEST_CASE("DriverMap merge into an empty map copies the other", "[DriverMap]") {
+  Fixture fixture;
+  DriverMap other;
+  fixture.apply(other, {{7, 0}, {A}, R});
+
+  DriverMap map;
+  map.merge(other);
+  fixture.apply(other, {{3, 0}, {B}, R});
+  CHECK(fixture.snapshot(map) == std::vector<Interval>{{{0, 7}, {A}}});
 }
