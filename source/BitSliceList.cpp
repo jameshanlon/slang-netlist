@@ -229,6 +229,7 @@ auto joinRepeatedSlices(const BitSliceList &list) -> BitSliceList {
 /// Combine two operands of equal width bit by bit. Each slice of the result
 /// takes the sources of both operands, except that a constant contributes no
 /// source of its own and, where it decides the result, removes the other's.
+/// Stops early once the result has more than maxBitwiseSlices slices.
 auto combineBitwise(BinaryOperator op, const BitSliceList &left,
                     const BitSliceList &right) -> BitSliceList {
   auto dominating = dominatingBit(op);
@@ -242,7 +243,8 @@ auto combineBitwise(BinaryOperator op, const BitSliceList &left,
   };
 
   auto cuts = mergeCuts(collectCuts(left), collectCuts(right));
-  for (size_t i = 0; i + 1 < cuts.size(); ++i) {
+  for (size_t i = 0; i + 1 < cuts.size() && result.size() <= maxBitwiseSlices;
+       ++i) {
     auto lo = cuts[i];
     auto hi = cuts[i + 1];
     auto const &l = *findSliceContaining(left, lo);
@@ -271,7 +273,7 @@ auto combineBitwise(BinaryOperator op, const BitSliceList &left,
 
     // Split the slice into runs of bits that the constant does or does not
     // decide.
-    for (auto runLo = lo; runLo < hi;) {
+    for (auto runLo = lo; runLo < hi && result.size() <= maxBitwiseSlices;) {
       auto dominated = isDominated(runLo);
       auto runHi = runLo + 1;
       while (runHi < hi && isDominated(runHi) == dominated) {
@@ -319,21 +321,21 @@ auto buildBitwise(const Expression &expr, EvalContext &evalCtx,
       }
       result.pushPaddingSlice(std::move(slice));
     }
-    return result;
-  }
-
-  auto const &binary = expr.as<BinaryExpression>();
-  auto left = buildBitwise(binary.left(), evalCtx, alloc, cuts);
-  auto right = buildBitwise(binary.right(), evalCtx, alloc, cuts);
-  if (left.width() == right.width()) {
-    result = combineBitwise(binary.op, left, right);
-    if (result.size() <= maxBitwiseSlices) {
-      return result;
+  } else {
+    auto const &binary = expr.as<BinaryExpression>();
+    auto left = buildBitwise(binary.left(), evalCtx, alloc, cuts);
+    auto right = buildBitwise(binary.right(), evalCtx, alloc, cuts);
+    if (left.width() == right.width()) {
+      result = combineBitwise(binary.op, left, right);
     }
   }
-  BitSliceList opaque;
-  opaque.pushOpaque(expr);
-  return opaque;
+
+  if (result.size() > maxBitwiseSlices || result.width() != exprWidth(expr)) {
+    BitSliceList opaque;
+    opaque.pushOpaque(expr);
+    return opaque;
+  }
+  return result;
 }
 
 void buildInto(BitSliceList &out, const Expression &expr, EvalContext &evalCtx,

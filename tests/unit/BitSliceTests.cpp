@@ -372,16 +372,16 @@ TEST_CASE("BitSliceList: bitwise operator nested in a concat",
 
 TEST_CASE("BitSliceList: bitwise operator with too many slices is opaque",
           "[BitSliceList]") {
-  auto body = [](std::string const &width) {
-    return "logic [" + width + "-1:0] a, r; assign r = a & {" + width +
-           "/2{2'b01}};";
+  auto rhs = GENERATE("a & {W/2{2'b01}}", "~{2{b & {W/4{2'b01}}}}");
+  CAPTURE(rhs);
+  auto count = [&](std::string const &width) {
+    ExprHarness h("localparam W = " + width +
+                  "; logic [W-1:0] a, r; logic [W/2-1:0] b; assign r = " + rhs +
+                  ";");
+    return BitSliceList::build(*h.expr, *h.evalCtx, h.alloc).size();
   };
-  ExprHarness atLimit(body("64"));
-  CHECK(BitSliceList::build(*atLimit.expr, *atLimit.evalCtx, atLimit.alloc)
-            .size() == 64);
-  ExprHarness overLimit(body("66"));
-  CHECK(describe(BitSliceList::build(*overLimit.expr, *overLimit.evalCtx,
-                                     overLimit.alloc)) == "[0,66)O");
+  CHECK(count("64") == 64);
+  CHECK(count("68") == 1);
 }
 
 TEST_CASE("A write inside a masked bitwise operand is kept", "[BitSliceList]") {
