@@ -6,8 +6,6 @@
 #include "slang/ast/Expression.h"
 #include "slang/util/BumpAllocator.h"
 
-#include <catch2/generators/catch_generators.hpp>
-
 using namespace slang;
 using namespace slang::ast;
 using namespace slang::netlist;
@@ -322,7 +320,7 @@ TEST_CASE("BitSliceList: bitwise operators", "[BitSliceList]") {
     std::string rhs;
     std::string expected;
   };
-  auto const &[rhs, expected] = GENERATE(Catch::Generators::values<Case>({
+  std::vector<Case> const cases = {
       // Operands of one slice each stay one slice.
       {"a & b", "[0,4)LL"},
       {"~a", "[0,4)L"},
@@ -351,15 +349,18 @@ TEST_CASE("BitSliceList: bitwise operators", "[BitSliceList]") {
       // An unsigned operand makes the whole expression zero extend.
       {"n & a", "[0,2)LL[2,4)2'b0"},
       {"s ? n : (p & p)", "[0,2)LLLO[2,4)OLLO"},
-  }));
-  CAPTURE(rhs);
-  ExprHarness h("typedef logic [3:0] t4; "
-                "localparam logic [3:0] MASK = 4'b0011; logic s; "
-                "logic signed [1:0] n; logic signed [3:0] p; "
-                "logic [3:0] a, b, r; assign r = " +
-                rhs + ";");
-  auto list = BitSliceList::build(*h.expr, *h.evalCtx, h.alloc);
-  CHECK(describe(list) == expected);
+  };
+  for (auto const &[rhs, expected] : cases) {
+    DYNAMIC_SECTION(rhs) {
+      ExprHarness h("typedef logic [3:0] t4; "
+                    "localparam logic [3:0] MASK = 4'b0011; logic s; "
+                    "logic signed [1:0] n; logic signed [3:0] p; "
+                    "logic [3:0] a, b, r; assign r = " +
+                    rhs + ";");
+      auto list = BitSliceList::build(*h.expr, *h.evalCtx, h.alloc);
+      CHECK(describe(list) == expected);
+    }
+  }
 }
 
 TEST_CASE("BitSliceList: bitwise operator nested in a concat",
@@ -376,16 +377,20 @@ TEST_CASE("BitSliceList: bitwise operator nested in a concat",
 
 TEST_CASE("BitSliceList: bitwise operator with too many slices is opaque",
           "[BitSliceList]") {
-  auto rhs = GENERATE("a & {W/2{2'b01}}", "~{2{b & {W/4{2'b01}}}}");
-  CAPTURE(rhs);
-  auto count = [&](std::string const &width) {
-    ExprHarness h("localparam W = " + width +
-                  "; logic [W-1:0] a, r; logic [W/2-1:0] b; assign r = " + rhs +
-                  ";");
-    return BitSliceList::build(*h.expr, *h.evalCtx, h.alloc).size();
-  };
-  CHECK(count("64") == 64);
-  CHECK(count("68") == 1);
+  std::vector<std::string> const cases = {"a & {W/2{2'b01}}",
+                                          "~{2{b & {W/4{2'b01}}}}"};
+  for (auto const &rhs : cases) {
+    DYNAMIC_SECTION(rhs) {
+      auto count = [&](std::string const &width) {
+        ExprHarness h(
+            "localparam W = " + width +
+            "; logic [W-1:0] a, r; logic [W/2-1:0] b; assign r = " + rhs + ";");
+        return BitSliceList::build(*h.expr, *h.evalCtx, h.alloc).size();
+      };
+      CHECK(count("64") == 64);
+      CHECK(count("68") == 1);
+    }
+  }
 }
 
 TEST_CASE("A write inside a masked bitwise operand is kept", "[BitSliceList]") {

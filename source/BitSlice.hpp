@@ -26,8 +26,9 @@ struct BitSliceSource {
     /// select / member-access path that resolves to a ValueSymbol root).
     Lsp,
     /// The source is the sign bit (sign-extension) of a widening
-    /// conversion. Produces no dependency edges. Zero-extension is
-    /// represented as `Constant` instead.
+    /// conversion. Produces no dependency edges, unless it is combined with
+    /// another value, where it reads the extended operand as an `Opaque`
+    /// source. Zero-extension is represented as `Constant` instead.
     Padding,
     /// The source is an arbitrary expression (arithmetic, call, streaming
     /// concat, non-constant select, or a conditional operator's condition).
