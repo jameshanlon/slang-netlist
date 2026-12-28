@@ -1,4 +1,5 @@
 #include "Test.hpp"
+#include "netlist/CombLoops.hpp"
 
 #include <set>
 #include <string>
@@ -674,4 +675,23 @@ endmodule
                               ast::EdgeKind::None) == 1);
   CHECK(countSensitivityEdges(test.graph, "m.rst_n", "m.q",
                               ast::EdgeKind::NegEdge) == 1);
+}
+
+TEST_CASE("Sensitivity: a register gating its own block through iff is not a "
+          "combinational loop",
+          "[SequentialState][Sensitivity][CombLoop]") {
+  auto const &tree = R"(
+module m(input logic clk, input logic x, input logic d, output logic q,
+         output logic busy);
+  always_ff @(posedge clk iff !busy) begin
+    busy <= x;
+    q <= d;
+  end
+endmodule
+)";
+  const NetlistTest test(tree);
+  CHECK(countSensitivityEdges(test.graph, "m.busy", "m.q",
+                              ast::EdgeKind::None) == 1);
+  CombLoops combLoops(test.graph);
+  CHECK(combLoops.getAllLoops().empty());
 }
