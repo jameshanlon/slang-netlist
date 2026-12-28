@@ -23,6 +23,11 @@ Bug fixes:
 * Model `x++`, `++x`, `x--` and `--x` as writes of their operand. They were
   recorded only as reads, so `t = a; t++; y = t;` reported a combinational
   loop through `t = a` and left the increment out of the path to `y`.
+* Resolve `&`, `|`, `^`, `~^` and `~` bit by bit, and drop the operands of
+  `&` and `|` at bits where a constant decides the result. Every bit of a
+  masked expression such as `({2{p}} & 2'b01) | ({2{q}} & 2'b10)` depended on
+  every bit of its operands, which reported false combinational loops. With
+  `--expand-operations` these operators are still treated as a whole.
 
 ## [v0.14.0]
 

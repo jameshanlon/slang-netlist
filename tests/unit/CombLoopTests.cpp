@@ -1,6 +1,8 @@
 #include "Test.hpp"
 #include "netlist/CombLoops.hpp"
 
+#include <catch2/generators/catch_generators.hpp>
+
 TEST_CASE("A simple combinational loop", "[CombLoop]") {
   auto const &tree = (R"(
 module t(input x, output y);
@@ -169,4 +171,64 @@ endmodule
   const NetlistTest test(tree);
   CombLoops combLoops(test.graph);
   CHECK(combLoops.getAllLoops().empty());
+}
+
+TEST_CASE("Issue 161: no combinational loop through masked-off bits",
+          "[CombLoop]") {
+  auto const &tree = (R"(
+module m(input logic clk, input logic [1:0] d, output logic y);
+  logic sel, sel_q;
+  logic [1:0] o;
+  always_ff @(posedge clk) sel_q <= sel;
+  assign o = ({2{sel}} & d & 2'b01) | ({2{sel_q}} & d & 2'b10);
+  assign sel = o[1];
+  assign y = o[0];
+endmodule
+)");
+  const NetlistTest test(tree);
+  CHECK(CombLoops(test.graph).getAllLoops().empty());
+  CHECK(test.combPathExists("m.d", "m.y"));
+}
+
+TEST_CASE("Issue 161: a loop through unmasked bits is still reported",
+          "[CombLoop]") {
+  // As above, but the bit that feeds the live select also reads it.
+  auto const &tree = (R"(
+module m(input logic clk, input logic [1:0] d, output logic y);
+  logic sel, sel_q;
+  logic [1:0] o;
+  always_ff @(posedge clk) sel_q <= sel;
+  assign o = ({2{sel}} & d & 2'b10) | ({2{sel_q}} & d & 2'b01);
+  assign sel = o[1];
+  assign y = o[0];
+endmodule
+)");
+  const NetlistTest test(tree);
+  CHECK(CombLoops(test.graph).getAllLoops().size() == 1);
+}
+
+TEST_CASE("A loop through each bitwise operator is reported", "[CombLoop]") {
+  auto rhs =
+      GENERATE(Catch::Generators::as<std::string>{}, "{o[0], o[1]} & d",
+               "d | {o[0], o[1]}", "{o[0], o[1]} ^ 2'b11", "{o[0], o[1]} ~^ d",
+               "~{o[0], o[1]}", "~(d & ~{o[0], o[1]})");
+  CAPTURE(rhs);
+  const NetlistTest test("module m(input logic [1:0] d, output logic [1:0] o);"
+                         "  assign o = " +
+                         rhs + "; endmodule");
+  CHECK(CombLoops(test.graph).getAllLoops().size() == 1);
+}
+
+TEST_CASE("A loop through the sign extension of a bitwise operand is reported",
+          "[CombLoop]") {
+  auto const &tree = (R"(
+module m(input logic signed [3:0] d, output logic signed [3:0] o);
+  logic signed [1:0] s;
+  assign s[0] = d[0];
+  assign s[1] = o[3];
+  assign o = s & d;
+endmodule
+)");
+  const NetlistTest test(tree);
+  CHECK(CombLoops(test.graph).getAllLoops().size() == 1);
 }

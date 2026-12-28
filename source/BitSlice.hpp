@@ -45,11 +45,12 @@ struct BitSliceSource {
   };
 
   Kind kind = Kind::Opaque;
-  const ast::ValuePath *path = nullptr;        // Lsp
-  const ast::Expression *opaqueExpr = nullptr; // Opaque
-  NetlistNode *portNode = nullptr;             // PortNode
-  bool padIsSignExtension = false;             // Padding
-  ConstantValue constantValue;                 // Constant
+  const ast::ValuePath *path = nullptr; // Lsp
+  // Opaque: the expression. Padding: the operand being extended.
+  const ast::Expression *opaqueExpr = nullptr;
+  NetlistNode *portNode = nullptr; // PortNode
+  bool padIsSignExtension = false; // Padding
+  ConstantValue constantValue;     // Constant
   // Constant: optional source expression for diagnostics/location. Null
   // for synthetic constants (e.g. zero-extension padding).
   const ast::Expression *constantExpr = nullptr;
@@ -80,9 +81,11 @@ struct BitSliceSource {
     return s;
   }
 
-  static auto makePadding(bool isSignExtension) -> BitSliceSource {
+  static auto makePadding(bool isSignExtension, const ast::Expression &operand)
+      -> BitSliceSource {
     BitSliceSource s;
     s.kind = Kind::Padding;
+    s.opaqueExpr = &operand;
     s.padIsSignExtension = isSignExtension;
     return s;
   }

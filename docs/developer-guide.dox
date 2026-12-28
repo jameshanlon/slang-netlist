@@ -540,7 +540,7 @@ dependency on the condition that selects it, so @c z in
 <tt>y = c ? t++ : a; z = t;</tt> does not depend on @c c.
 
 @c BitSliceList::build (in @c source/BitSliceList.cpp) walks an expression
-and recognises four structural kinds; everything else collapses to a single
+and recognises five structural kinds; everything else collapses to a single
 @c BitSliceSource::Kind::Opaque slice covering the expression's
 @c getSelectableWidth():
 
@@ -560,6 +560,16 @@ and recognises four structural kinds; everything else collapses to a single
   as a dependency of every bit. A condition that folds to a constant with
   no X bits decomposes only the selected arm, so the dead arm contributes
   no edges.
+- Bitwise operators (@c &, @c |, @c ^, @c ~^ and @c ~): only when the
+  operands have the same width as the result. The operands are re-segmented
+  onto a shared cut-point grid and each slice takes the sources of both. A
+  constant operand contributes no source; where it decides the result, the
+  slice becomes that constant and the other operand's sources are dropped.
+  A sign-extended operand is read in full by its extension bits. Copies of
+  one bit, as in <tt>{64{sel}} & d</tt>, are joined into one opaque slice
+  first so that they do not split the other operand. The expression stays
+  opaque if it would need more than 64 slices, if an operand writes a
+  variable, or if @c expandOperations is set.
 
 For port connections @c NetlistBuilder::buildPortSliceList builds the formal
 side from the @c Port nodes already registered for the symbol (one or more
@@ -956,19 +966,19 @@ The bit-aligned path falls back to @c handleAssignmentLegacy /
 
 Beyond the fallbacks, the structural decomposition itself does not resolve
 operators bit by bit. Any expression that is not a concatenation,
-replication, equal-width @c \?:, or width-changing conversion is one opaque
-slice, and every LSP found inside it fans into the full bit range of that
-slice. <tt>y = a & b</tt> is still not resolved bit-by-bit: bit 0 of @c y
-is recorded as depending on every bit of @c a and @c b. The same applies to
-other bitwise, arithmetic, relational, reduction, streaming-concatenation,
+replication, equal-width @c \?:, bitwise operator, or width-changing
+conversion is one opaque slice, and every LSP found inside it fans into the
+full bit range of that slice. In <tt>y = a + b</tt>, bit 0 of @c y is
+recorded as depending on every bit of @c a and @c b. The same applies to
+other arithmetic, relational, reduction, streaming-concatenation,
 function-call, non-constant select, and pattern-bearing conditional
 expressions.
 
 With @c expandOperations set, such an expression is no longer @e opaque:
 the operators inside it become @c Operation nodes, so a traced path names
-them (see @ref internals-operations). The bit-level fan-in is unchanged, as
-operator nodes cover the full width of the slice they serve and are not
-split into per-bit gates.
+them (see @ref internals-operations). Operator nodes cover the full width of
+the slice they serve and are not split into per-bit gates, so the bitwise
+operators are kept opaque in this mode rather than decomposed into slices.
 
 In every fallback or opaque case the resulting graph is still sound, as no
 real dependency is missed, but queries over the affected nodes may report

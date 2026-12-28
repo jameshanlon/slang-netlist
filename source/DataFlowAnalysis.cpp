@@ -384,8 +384,9 @@ void DataFlowAnalysis::handle(ast::AssignmentExpression const &expr) {
                                 : nullptr;
   auto lhsList = BitSliceList::build(expr.left(), getEvalContext(),
                                      sliceAllocator, /*enabled=*/true, cuts);
-  auto rhsList = BitSliceList::build(expr.right(), getEvalContext(),
-                                     sliceAllocator, /*enabled=*/true, cuts);
+  auto rhsList = BitSliceList::build(
+      expr.right(), getEvalContext(), sliceAllocator, /*enabled=*/true, cuts,
+      /*splitBitwise=*/!builder.options.expandOperations);
   // The two sides can still disagree on selectable width even when both
   // are integral (e.g. an enum-to-logic coercion at a port connection
   // re-parented here). Fall back rather than asserting.

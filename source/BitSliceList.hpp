@@ -25,7 +25,8 @@ public:
   /// Decomposes @p expr into a list of bit slices covering its full width.
   ///
   /// Recognised structural kinds (Concatenation, Replication, Conversion,
-  /// equal-width ConditionalOp) are walked and their operands inlined.
+  /// equal-width ConditionalOp, and the bitwise operators) are walked and
+  /// their operands inlined.
   /// Everything else produces a single Opaque slice covering the
   /// expression's full `getSelectableWidth()`.
   ///
@@ -40,9 +41,13 @@ public:
   ///
   /// When @p cuts is non-null, `pushLsp` splits LSPs whose root symbol
   /// has registered cut hints (see CutRegistry).
+  ///
+  /// When @p splitBitwise is false, bitwise operators are kept opaque so that
+  /// operator expansion sees them whole.
   static auto build(const ast::Expression &expr, ast::EvalContext &evalCtx,
                     BumpAllocator &alloc, bool enabled = true,
-                    CutRegistry const *cuts = nullptr) -> BitSliceList;
+                    CutRegistry const *cuts = nullptr, bool splitBitwise = true)
+      -> BitSliceList;
 
   auto size() const -> size_t { return slices.size(); }
   auto width() const -> uint64_t;
