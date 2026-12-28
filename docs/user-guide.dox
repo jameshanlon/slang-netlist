@@ -129,7 +129,9 @@ node.
 node. For a register the node's own clocking edges are listed; for a
 combinational node the union of the clocking edges over every register in
 its combinational fan-out. Each entry shows the source signal, its edge
-kind, and source location.
+kind, and source location. An @c iff condition on an edge event is not a
+clock, so the signals it reads are not listed; like the register's data
+inputs, they are reached by path queries such as @c --from and @c --to.
 
 @c --constant-drivers @c \<name\>: report the constant values driving a
 named node when its combinational fan-in bottoms out only at literals

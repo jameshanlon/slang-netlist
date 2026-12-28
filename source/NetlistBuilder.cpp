@@ -170,15 +170,25 @@ auto NetlistBuilder::collectSensitivity(
     // such as `clk & en`, names no clock to wire up, but still leaves the
     // block edge-triggered.
     ast::EvalContext evalCtx(symbol);
-    ast::ValuePath path(sec.expr, evalCtx);
-    auto const *rootSymbol = path.rootSymbol();
-    if (rootSymbol == nullptr || path.lsp == nullptr ||
-        rootSymbol->getType().getSelectableWidth() == 0) {
-      return;
-    }
+    auto record = [&](ast::ValuePath const &path, ast::EdgeKind edgeKind) {
+      auto const *rootSymbol = path.rootSymbol();
+      if (rootSymbol == nullptr || path.lsp == nullptr ||
+          rootSymbol->getType().getSelectableWidth() == 0) {
+        return;
+      }
+      result.signals.push_back(
+          {rootSymbol, path.lsp, DriverBitRange(path.lspBounds), edgeKind});
+    };
+    record(ast::ValuePath(sec.expr, evalCtx), sec.edge);
 
-    result.clocks.push_back(
-        {rootSymbol, path.lsp, DriverBitRange(path.lspBounds), sec.edge});
+    // An `iff` condition gates whether the edge is taken rather than being a
+    // clock itself, so everything it reads is a plain data dependency.
+    if (sec.iffCondition != nullptr) {
+      ast::ValuePath::visitPaths(*sec.iffCondition, evalCtx,
+                                 [&](ast::ValuePath const &path) {
+                                   record(path, ast::EdgeKind::None);
+                                 });
+    }
   };
 
   if (timing.kind == ast::TimingControlKind::SignalEvent) {
@@ -394,11 +404,11 @@ void NetlistBuilder::mergeDrivers(DataFlowAnalysis &dfa,
           }
         }
 
-        // Route each clock through the pending-rvalue resolver so input
-        // ports, internal wires, named gated clocks, clock dividers and
+        // Route each clock and enable through the pending-rvalue resolver so
+        // input ports, internal wires, named gated clocks, clock dividers and
         // interface signals reached through a modport all hook up via the
         // same driver-walk used for ordinary r-values.
-        for (auto const &entry : sensitivity.clocks) {
+        for (auto const &entry : sensitivity.signals) {
           addRvalue(evalCtx, *entry.signal, *entry.lsp, entry.bounds,
                     &stateNode, entry.edgeKind);
         }

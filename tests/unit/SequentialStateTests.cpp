@@ -628,3 +628,51 @@ endmodule
   CHECK(test.pathExists("top.clk", "top.o"));
   CHECK(test.pathExists("top.rsts", "top.o"));
 }
+
+TEST_CASE("Sensitivity: an iff condition is a data dependency of the register",
+          "[SequentialState][Sensitivity]") {
+  auto const &tree = R"(
+module m(input logic clk, input logic en, input logic d, output logic q);
+  always_ff @(posedge clk iff en) q <= d;
+endmodule
+)";
+  const NetlistTest test(tree);
+  CHECK(test.pathExists("m.en", "m.q"));
+  CHECK(countSensitivityEdges(test.graph, "m.en", "m.q", ast::EdgeKind::None) ==
+        1);
+  CHECK(countSensitivityEdges(test.graph, "m.clk", "m.q",
+                              ast::EdgeKind::PosEdge) == 1);
+
+  NetlistNode *state = nullptr;
+  for (auto const &node : test.graph) {
+    if (node->kind == NodeKind::State) {
+      state = node.get();
+      break;
+    }
+  }
+  REQUIRE(state != nullptr);
+  std::set<std::string> paths;
+  for (auto const &s : test.graph.getSensitivity(*state)) {
+    paths.insert(std::string(*s.source->getHierarchicalPath()));
+  }
+  CHECK(paths == std::set<std::string>{"m.clk"});
+}
+
+TEST_CASE("Sensitivity: every signal an iff condition reads gates the register",
+          "[SequentialState][Sensitivity]") {
+  auto const &tree = R"(
+module m(input logic clk, input logic rst_n, input logic [1:0] en,
+         input logic stall, input logic d, output logic q);
+  always_ff @(posedge clk iff (en[1] && !stall) or negedge rst_n)
+    if (!rst_n) q <= '0;
+    else        q <= d;
+endmodule
+)";
+  const NetlistTest test(tree);
+  CHECK(test.pathExists("m.en", "m.q"));
+  CHECK(test.pathExists("m.stall", "m.q"));
+  CHECK(countSensitivityEdges(test.graph, "m.stall", "m.q",
+                              ast::EdgeKind::None) == 1);
+  CHECK(countSensitivityEdges(test.graph, "m.rst_n", "m.q",
+                              ast::EdgeKind::NegEdge) == 1);
+}
