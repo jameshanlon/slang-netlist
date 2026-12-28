@@ -751,11 +751,7 @@ auto DataFlowAnalysis::mergeStates(AnalysisState &result,
     result.valueDrivers.resize(other.valueDrivers.size());
   }
   for (size_t i = 0; i < other.valueDrivers.size(); i++) {
-    other.valueDrivers[i].forEachInterval(
-        [&](DriverBitRange bounds, DriverList const &driverList) {
-          result.valueDrivers[i].addDrivers(bounds, driverList,
-                                            DriverUpdate::Merge);
-        });
+    result.valueDrivers[i].merge(other.valueDrivers[i]);
   }
 
   // Combine the node pointers of two paths. A node both paths reached is kept
@@ -815,10 +811,7 @@ auto DataFlowAnalysis::copyState(AnalysisState const &source) -> AnalysisState {
   result.reachable = source.reachable;
   result.node = source.node;
   result.condition = source.condition;
-  result.valueDrivers.reserve(source.valueDrivers.size());
-  for (const auto &definition : source.valueDrivers) {
-    result.valueDrivers.emplace_back(definition.clone());
-  }
+  result.valueDrivers = source.valueDrivers;
   return result;
 }
 

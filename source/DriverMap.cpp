@@ -17,21 +17,33 @@ auto isPlaceholder(DriverInfo const &driver) -> bool {
 
 } // namespace
 
-auto DriverMap::allocator() -> AllocatorType & {
-  if (!storage) {
-    storage = std::make_shared<Storage>();
+void DriverMap::makeUnique() {
+  if (!contents) {
+    contents = std::make_shared<Contents>(std::make_shared<Storage>());
+    return;
   }
-  return storage->pool;
+  if (contents.use_count() == 1) {
+    return;
+  }
+  auto unique = std::make_shared<Contents>(contents->storage);
+  unique->intervals = contents->intervals.clone(unique->storage->pool);
+  unique->lists = contents->lists.clone();
+  contents = std::move(unique);
 }
 
-auto DriverMap::clone() const -> DriverMap {
-  DriverMap result;
-  if (!empty()) {
-    result.storage = storage;
-    result.driverIntervals = driverIntervals.clone(result.allocator());
-    result.driverLists = driverLists.clone();
+void DriverMap::merge(DriverMap const &other) {
+  // Maps that share contents already hold the same drivers, and an empty map
+  // merges to a copy of the other.
+  if (contents == other.contents) {
+    return;
   }
-  return result;
+  if (empty()) {
+    *this = other;
+    return;
+  }
+  other.forEachInterval([&](DriverBitRange bounds, DriverList const &drivers) {
+    addDrivers(bounds, drivers, DriverUpdate::Merge);
+  });
 }
 
 void DriverMap::splitAt(int32_t point) {
@@ -59,6 +71,8 @@ void DriverMap::stripPlaceholders(DriverBitRange bounds) {
 
 void DriverMap::addDrivers(DriverBitRange bounds, DriverList const &drivers,
                            DriverUpdate mode) {
+
+  makeUnique();
 
   bool const replace = mode == DriverUpdate::Replace;
 
@@ -88,8 +102,8 @@ void DriverMap::addDrivers(DriverBitRange bounds, DriverList const &drivers,
   // incoming drivers on their own when replacing, otherwise those drivers
   // combined with the ones already recorded there.
   auto derive = [&](Handle handle) {
-    auto newHandle =
-        replace ? driverLists.allocate() : addDriverList(getDriverList(handle));
+    auto newHandle = replace ? contents->lists.allocate()
+                             : addDriverList(getDriverList(handle));
     combine(getDriverList(newHandle));
     return newHandle;
   };
@@ -162,7 +176,7 @@ void DriverMap::addDrivers(DriverBitRange bounds, DriverList const &drivers,
 
       if (replace) {
         erase(it);
-        driverLists.erase(existingHandle);
+        contents->lists.erase(existingHandle);
         it = find(bounds);
         DEBUG_PRINT("Erased existing definition\n");
         continue;
