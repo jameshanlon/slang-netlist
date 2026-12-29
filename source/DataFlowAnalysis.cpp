@@ -346,8 +346,9 @@ void DataFlowAnalysis::handle(ast::AssignmentExpression const &expr) {
                                 : nullptr;
   auto lhsList = BitSliceList::build(expr.left(), getEvalContext(),
                                      sliceAllocator, /*enabled=*/true, cuts);
-  auto rhsList = BitSliceList::build(expr.right(), getEvalContext(),
-                                     sliceAllocator, /*enabled=*/true, cuts);
+  auto rhsList = BitSliceList::build(
+      expr.right(), getEvalContext(), sliceAllocator, /*enabled=*/true, cuts,
+      /*splitBitwise=*/!builder.options.expandOperations);
   // The two sides can still disagree on selectable width even when both
   // are integral (e.g. an enum-to-logic coercion at a port connection
   // re-parented here). Fall back rather than asserting.
@@ -397,6 +398,11 @@ void DataFlowAnalysis::handle(ast::AssignmentExpression const &expr) {
         case BitSliceSource::Kind::Lsp:
           driveRhsLspSegment(src, seg);
           break;
+        case BitSliceSource::Kind::TopBit: {
+          auto bit = static_cast<int32_t>(src.path->lspBounds.second);
+          handleRvalue(*src.path->rootSymbol(), *src.path->lsp, {bit, bit});
+          break;
+        }
         case BitSliceSource::Kind::Opaque: {
           auto savedLVal = isLValue;
           isLValue = false;

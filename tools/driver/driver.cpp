@@ -276,9 +276,10 @@ auto main(int argc, char **argv) -> int {
   driver.cmdLine.add(
       "--no-resolve-assign-bits", noResolveAssignBits,
       "Disable bit-aligned dependency resolution of concatenations, "
-      "replications, conversions, and equal-width conditional operators "
-      "in assignments and port connections. When set, each LSP on one "
-      "side of an assignment fans into every LSP on the other side.");
+      "replications, conversions, bitwise operators, and equal-width "
+      "conditional operators in assignments and port connections. When set, "
+      "each LSP on one side of an assignment fans into every LSP on the "
+      "other side.");
 
   std::optional<bool> noPropCutsAcrossPorts;
   driver.cmdLine.add(
@@ -293,8 +294,8 @@ auto main(int argc, char **argv) -> int {
       "--expand-operations", expandOperations,
       "Expand binary, unary and conditional operators on the right-hand "
       "side of an assignment into Operation nodes, so that traced paths "
-      "name the operators they pass through. Off by default; the graph "
-      "is otherwise unchanged.");
+      "name the operators they pass through. Bitwise operators in "
+      "assignments are then not resolved bit by bit. Off by default.");
 
   std::vector<std::string> blackBoxes;
   driver.cmdLine.add(
