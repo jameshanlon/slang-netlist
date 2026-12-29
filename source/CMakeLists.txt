@@ -13,7 +13,7 @@ add_library(
   NodeFactory.cpp
   OperationLowering.cpp
   PathFinder.cpp
-  PendingRvalueQueue.cpp
+  PhaseBarrier.cpp
   PortConnectionHandler.cpp
   ValueTracker.cpp)
 

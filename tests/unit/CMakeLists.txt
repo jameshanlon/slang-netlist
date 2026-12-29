@@ -28,6 +28,7 @@ add_executable(
   OperationTests.cpp
   ParallelTests.cpp
   PathTests.cpp
+  PhaseBarrierTests.cpp
   PortTests.cpp
   ReportTests.cpp
   SequentialStateTests.cpp
