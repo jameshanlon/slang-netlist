@@ -528,7 +528,7 @@ walk, or each segment's writes and reads with every LSP mapped back to the
 bit range of its root symbol that the segment covers. It falls back when
 resolution is disabled, when either side is not integral, when the two
 slicelists differ in width, or when the target is written through a
-non-constant select. A target of zero width yields no segments. The callers
+non-constant select. A zero-width port yields no segments. The callers
 decide the order in which reads and writes are applied, and what each one
 drives.
 

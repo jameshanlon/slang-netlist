@@ -113,21 +113,12 @@ auto hasOpaqueSlice(BitSliceList const &list) -> bool {
   });
 }
 
-} // namespace
-
-auto alignBits(ast::Expression const &lhs, ast::Expression const &rhs,
-               ast::EvalContext &evalCtx, BumpAllocator &alloc,
-               AlignOptions const &options) -> BitAlignment {
-  return alignBits(
-      *lhs.type,
-      [&] { return BitSliceList::build(lhs, evalCtx, alloc, options.cuts); },
-      rhs, evalCtx, alloc, options);
-}
-
-auto alignBits(ast::Type const &lhsType, function_ref<BitSliceList()> buildLhs,
-               ast::Expression const &rhs, ast::EvalContext &evalCtx,
-               BumpAllocator &alloc, AlignOptions const &options)
-    -> BitAlignment {
+/// Align the two sides. A target of zero width yields no segments when
+/// @p skipEmptyTarget is set, and is otherwise a width mismatch.
+auto align(ast::Type const &lhsType, function_ref<BitSliceList()> buildLhs,
+           ast::Expression const &rhs, ast::EvalContext &evalCtx,
+           BumpAllocator &alloc, AlignOptions const &options,
+           bool skipEmptyTarget) -> BitAlignment {
   if (!options.enabled) {
     return {.fallback = AlignFallback::Disabled};
   }
@@ -139,7 +130,7 @@ auto alignBits(ast::Type const &lhsType, function_ref<BitSliceList()> buildLhs,
   }
 
   auto lhsList = buildLhs();
-  if (lhsList.width() == 0) {
+  if (skipEmptyTarget && lhsList.width() == 0) {
     return {};
   }
 
@@ -174,6 +165,25 @@ auto alignBits(ast::Type const &lhsType, function_ref<BitSliceList()> buildLhs,
     result.segments.push_back(std::move(out));
   }
   return result;
+}
+
+} // namespace
+
+auto alignBits(ast::Expression const &lhs, ast::Expression const &rhs,
+               ast::EvalContext &evalCtx, BumpAllocator &alloc,
+               AlignOptions const &options) -> BitAlignment {
+  return align(
+      *lhs.type,
+      [&] { return BitSliceList::build(lhs, evalCtx, alloc, options.cuts); },
+      rhs, evalCtx, alloc, options, /*skipEmptyTarget=*/false);
+}
+
+auto alignBits(ast::Type const &lhsType, function_ref<BitSliceList()> buildLhs,
+               ast::Expression const &rhs, ast::EvalContext &evalCtx,
+               BumpAllocator &alloc, AlignOptions const &options)
+    -> BitAlignment {
+  return align(lhsType, buildLhs, rhs, evalCtx, alloc, options,
+               /*skipEmptyTarget=*/true);
 }
 
 } // namespace slang::netlist

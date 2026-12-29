@@ -116,7 +116,8 @@ auto alignBits(ast::Expression const &lhs, ast::Expression const &rhs,
 /// formal side of a port connection. @p buildLhs is called only once the
 /// types are known to be integral.
 ///
-/// A target of zero width yields no segments rather than a fallback.
+/// A target of zero width, such as an unused port, yields no segments rather
+/// than a fallback.
 auto alignBits(ast::Type const &lhsType, function_ref<BitSliceList()> buildLhs,
                ast::Expression const &rhs, ast::EvalContext &evalCtx,
                BumpAllocator &alloc, AlignOptions const &options)
