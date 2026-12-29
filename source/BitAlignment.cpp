@@ -43,15 +43,14 @@ auto constantAccess(BitSliceSource const &src, Segment const &seg)
   SegmentAccess access;
   access.kind = SegmentAccess::Kind::Constant;
   access.expr = src.constantExpr;
-  access.value = src.constantValue;
-  if (access.value.isInteger()) {
-    auto const &svInt = access.value.integer();
+  auto const &value = src.constantValue;
+  if (value.isInteger() && value.integer().getBitWidth() != seg.width()) {
     auto offset = seg.concatLo - src.srcLo;
-    if (svInt.getBitWidth() != seg.width()) {
-      access.value = ConstantValue(
-          svInt.slice(static_cast<int32_t>(offset + seg.width() - 1),
-                      static_cast<int32_t>(offset)));
-    }
+    access.value = ConstantValue(
+        value.integer().slice(static_cast<int32_t>(offset + seg.width() - 1),
+                              static_cast<int32_t>(offset)));
+  } else {
+    access.value = value;
   }
   return access;
 }
@@ -114,10 +113,6 @@ auto hasOpaqueSlice(BitSliceList const &list) -> bool {
   });
 }
 
-auto fallBack(AlignFallback reason) -> BitAlignment {
-  return BitAlignment{reason, {}};
-}
-
 } // namespace
 
 auto alignBits(ast::Expression const &lhs, ast::Expression const &rhs,
@@ -125,10 +120,7 @@ auto alignBits(ast::Expression const &lhs, ast::Expression const &rhs,
                AlignOptions const &options) -> BitAlignment {
   return alignBits(
       *lhs.type,
-      [&] {
-        return BitSliceList::build(lhs, evalCtx, alloc, /*enabled=*/true,
-                                   options.cuts);
-      },
+      [&] { return BitSliceList::build(lhs, evalCtx, alloc, options.cuts); },
       rhs, evalCtx, alloc, options);
 }
 
@@ -137,13 +129,13 @@ auto alignBits(ast::Type const &lhsType, function_ref<BitSliceList()> buildLhs,
                BumpAllocator &alloc, AlignOptions const &options)
     -> BitAlignment {
   if (!options.enabled) {
-    return fallBack(AlignFallback::Disabled);
+    return {.fallback = AlignFallback::Disabled};
   }
 
   // Only integral types have a well-defined selectable width. Strings,
   // unpacked aggregates and the like fall back before building anything.
   if (!lhsType.isIntegral() || !rhs.type->isIntegral()) {
-    return fallBack(AlignFallback::NotIntegral);
+    return {.fallback = AlignFallback::NotIntegral};
   }
 
   auto lhsList = buildLhs();
@@ -151,19 +143,19 @@ auto alignBits(ast::Type const &lhsType, function_ref<BitSliceList()> buildLhs,
     return {};
   }
 
-  auto rhsList = BitSliceList::build(rhs, evalCtx, alloc, /*enabled=*/true,
-                                     options.cuts, options.splitBitwise);
+  // A write through a non-constant select has no static bit range to drive.
+  if (hasOpaqueSlice(lhsList)) {
+    return {.fallback = AlignFallback::OpaqueWrite};
+  }
+
+  auto rhsList = BitSliceList::build(rhs, evalCtx, alloc, options.cuts,
+                                     options.splitBitwise);
 
   // Integral sides can still disagree on width, for example an
   // instance-array port sliced per instance, or an enum coerced to a
   // narrower type.
   if (lhsList.width() != rhsList.width()) {
-    return fallBack(AlignFallback::WidthMismatch);
-  }
-
-  // A write through a non-constant select has no static bit range to drive.
-  if (hasOpaqueSlice(lhsList)) {
-    return fallBack(AlignFallback::OpaqueWrite);
+    return {.fallback = AlignFallback::WidthMismatch};
   }
 
   BitAlignment result;

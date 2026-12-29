@@ -584,12 +584,12 @@ and recognises five structural kinds; everything else collapses to a single
   side writes a variable, as in <tt>t++ & m</tt>, or, in an assignment, if
   @c expandOperations is set.
 
-For port connections @c PortConnectionHandler::buildPortSliceList builds the formal
-side from the @c Port nodes already registered for the symbol (one or more
-@c BitSliceSource::Kind::PortNode sources per segment, depending on how the
-port was split, since an inout port has both an input-side and an output-side
-node at overlapping ranges) and aligns it against the actual-side slicelist
-the same way.
+For port connections @c PortConnectionHandler::buildPortSliceList builds
+the formal side from the @c Port nodes already registered for the symbol (one
+or more @c BitSliceSource::Kind::PortNode sources per segment, depending on
+how the port was split, since an inout port has both an input-side and an
+output-side node at overlapping ranges) and aligns it against the actual-side
+slicelist the same way.
 
 @subsection internals-cut-propagation Cross-port cut propagation
 

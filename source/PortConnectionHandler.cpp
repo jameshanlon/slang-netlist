@@ -446,26 +446,22 @@ void PortConnectionHandler::drivePortSegment(AlignedSegment const &seg,
   // plain unidirectional port, and two for an inout port (the input-side and
   // output-side nodes registered at identical bounds). Drive every one of
   // them from each read, matching the legacy path.
-  SmallVector<NetlistNode *, 2> portNodes;
-  for (auto const &write : seg.writes) {
-    portNodes.push_back(write.portNode);
-  }
-  if (portNodes.empty()) {
+  if (seg.writes.empty()) {
     return;
   }
 
   for (auto const &read : seg.reads) {
     switch (read.kind) {
     case SegmentAccess::Kind::Value:
-      for (auto *portNode : portNodes) {
+      for (auto const &write : seg.writes) {
         if (isOutput) {
           builder.mergeDrivers(*read.symbol, read.bounds,
-                               {DriverInfo(portNode, read.expr)});
+                               {DriverInfo(write.portNode, read.expr)});
           builder.hookupOutputPort(*read.symbol, read.bounds,
-                                   {DriverInfo(portNode, nullptr)});
+                                   {DriverInfo(write.portNode, nullptr)});
         } else {
           builder.addRvalue(evalCtx, *read.symbol, *read.expr, read.bounds,
-                            portNode);
+                            write.portNode);
         }
       }
       break;
@@ -482,9 +478,9 @@ void PortConnectionHandler::drivePortSegment(AlignedSegment const &seg,
         if (root == nullptr) {
           return;
         }
-        for (auto *portNode : portNodes) {
+        for (auto const &write : seg.writes) {
           builder.addRvalue(evalCtx, *root, *path.lsp,
-                            DriverBitRange(path.lspBounds), portNode);
+                            DriverBitRange(path.lspBounds), write.portNode);
         }
       });
       break;
@@ -496,8 +492,8 @@ void PortConnectionHandler::drivePortSegment(AlignedSegment const &seg,
       }
       auto &constNode = builder.nodeFactory.createSegmentConstant(
           read, seg.width(), TextLocation{});
-      for (auto *portNode : portNodes) {
-        builder.addDependency(constNode, *portNode);
+      for (auto const &write : seg.writes) {
+        builder.addDependency(constNode, *write.portNode);
       }
       break;
     }

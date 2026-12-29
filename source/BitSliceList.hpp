@@ -30,11 +30,6 @@ public:
   /// Everything else produces a single Opaque slice covering the
   /// expression's full `getSelectableWidth()`.
   ///
-  /// When @p enabled is false, returns a single opaque slice covering the
-  /// expression's full width instead of structurally decomposing it. Used
-  /// as a kill-switch so callers can honour the `--resolve-assign-bits`
-  /// CLI option without duplicating the fallback at each call site.
-  ///
   /// The caller owns @p alloc; every `ValuePath` referenced by an LSP
   /// source in the returned list is allocated from it and remains valid
   /// for the allocator's lifetime.
@@ -46,9 +41,8 @@ public:
   /// operator expansion sees them whole. They are also kept opaque when
   /// @p expr writes a variable, as each write must be visited once.
   static auto build(const ast::Expression &expr, ast::EvalContext &evalCtx,
-                    BumpAllocator &alloc, bool enabled = true,
-                    CutRegistry const *cuts = nullptr, bool splitBitwise = true)
-      -> BitSliceList;
+                    BumpAllocator &alloc, CutRegistry const *cuts = nullptr,
+                    bool splitBitwise = true) -> BitSliceList;
 
   auto size() const -> size_t { return slices.size(); }
   auto width() const -> uint64_t;

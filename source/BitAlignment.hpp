@@ -98,9 +98,10 @@ struct BitAlignment {
 struct AlignOptions {
   /// When false, always fall back.
   bool enabled = true;
-  /// Cut points at which to split LSPs, or null for none.
+  /// Cut points at which to split the source's LSPs, and the target's when it
+  /// is an expression, or null for none.
   CutRegistry const *cuts = nullptr;
-  /// When false, bitwise operators on the source side are kept opaque.
+  /// When false, bitwise operators in the source are kept opaque.
   bool splitBitwise = true;
 };
 
