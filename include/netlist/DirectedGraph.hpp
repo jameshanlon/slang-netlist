@@ -159,12 +159,8 @@ public:
   /// Thread safety: safe to call concurrently, including between the same
   /// pair of nodes in both directions.
   auto getOrAddEdge(NodeType &targetNode) -> EdgeType & {
-    return withEndpointsLocked(targetNode, [&] {
-      if (auto *existing = lookupOutEdge(targetNode); existing != nullptr) {
-        return existing;
-      }
-      return appendEdge(targetNode);
-    });
+    return reuseOrAddEdge(
+        targetNode, [](EdgeType const &) { return true; }, [](EdgeType &) {});
   }
 
   /// Return the first edge from this node to @p targetNode if @p reuse

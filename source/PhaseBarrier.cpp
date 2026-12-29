@@ -83,27 +83,27 @@ private:
 
 } // namespace
 
-void DeferredSink::addRvalue(ast::ValueSymbol const &symbol,
-                             ast::Expression const &lsp, DriverBitRange bounds,
-                             NetlistNode *node, ast::EdgeKind edgeKind) {
+void PhaseBarrier::deferRvalue(ast::ValueSymbol const &symbol,
+                               ast::Expression const &lsp,
+                               DriverBitRange bounds, NetlistNode *node,
+                               ast::EdgeKind edgeKind) {
   if (node == nullptr) {
     // A read with no consumer can never produce an edge.
     DEBUG_PRINT("Pending R-value {}{} has no node\n", symbol.name,
                 toString(bounds));
     return;
   }
-  barrier->currentBuffer().rvalues.emplace_back(&symbol, &lsp, bounds, node,
-                                                edgeKind);
+  currentBuffer().rvalues.emplace_back(&symbol, &lsp, bounds, node, edgeKind);
 }
 
-void DeferredSink::addVariableHookup(NetlistNode &driver,
-                                     ast::Symbol const &variable,
-                                     DriverBitRange bounds,
-                                     SymbolReference const *edgeSymbol) {
-  barrier->currentBuffer().hookups.push_back({.driver = &driver,
-                                              .variable = &variable,
-                                              .bounds = bounds,
-                                              .edgeSymbol = edgeSymbol});
+void PhaseBarrier::deferVariableHookup(NetlistNode &driver,
+                                       ast::Symbol const &variable,
+                                       DriverBitRange bounds,
+                                       SymbolReference const *edgeSymbol) {
+  currentBuffer().hookups.push_back({.driver = &driver,
+                                     .variable = &variable,
+                                     .bounds = bounds,
+                                     .edgeSymbol = edgeSymbol});
 }
 
 PhaseBarrier::PhaseBarrier(NetlistGraph &graph, ValueTracker const &drivers,
@@ -151,30 +151,27 @@ void PhaseBarrier::runTasks(size_t count,
                     .cpuSeconds = threadCpuSeconds() - cpuStart};
   };
 
+  // Run inline when sequential, deferring straight to the shared buffer.
+  std::vector<TaskBuffer> buffers(options.parallel ? count : 0);
+  FirstException failure;
   auto start = Clock::now();
-  if (!useThreadPool(count, 1)) {
-    // Run inline, deferring straight to the shared buffer.
+  if (options.parallel) {
+    // One task per item rather than per block of items, since the cost of
+    // a procedural block varies widely.
+    auto &workers = threadPool();
+    for (size_t i = 0; i < count; ++i) {
+      workers.detach_task([&, i] {
+        taskBufferSlot() = &buffers[i];
+        failure.capture([&] { timed(i); });
+        taskBufferSlot() = nullptr;
+      });
+    }
+    workers.wait();
+  } else {
     for (size_t i = 0; i < count; ++i) {
       timed(i);
     }
-    profile.phase2_parallelSeconds = secondsSince(start);
-    recordTaskStats(times, profile);
-    return;
   }
-
-  // One task per item rather than per block of items, since the cost of a
-  // procedural block varies widely.
-  std::vector<TaskBuffer> buffers(count);
-  FirstException failure;
-  auto &workers = threadPool();
-  for (size_t i = 0; i < count; ++i) {
-    workers.detach_task([&, i] {
-      taskBufferSlot() = &buffers[i];
-      failure.capture([&] { timed(i); });
-      taskBufferSlot() = nullptr;
-    });
-  }
-  workers.wait();
   profile.phase2_parallelSeconds = secondsSince(start);
   failure.rethrow();
   recordTaskStats(times, profile);
@@ -272,13 +269,6 @@ void PhaseBarrier::resolveVariableHookups() {
                           hookup.bounds);
     }
   }
-  shared.hookups.clear();
-}
-
-void PhaseBarrier::resolveRvaluesSequential() {
-  for (auto const &pending : shared.rvalues) {
-    addEdgesFor(pending);
-  }
 }
 
 void PhaseBarrier::resolveRvaluesParallel() {
@@ -313,17 +303,21 @@ void PhaseBarrier::resolveRvaluesParallel() {
 }
 
 void PhaseBarrier::resolve(BuildProfile &profile) {
+  auto start = Clock::now();
   profile.deferredPendingRValueCount = shared.rvalues.size();
 
   resolveVariableHookups();
-
   if (useThreadPool(shared.rvalues.size(), options.parallelRValueThreshold)) {
     resolveRvaluesParallel();
   } else {
-    resolveRvaluesSequential();
+    for (auto const &pending : shared.rvalues) {
+      addEdgesFor(pending);
+    }
   }
-  shared.rvalues.clear();
+
+  shared = {};
   pool.reset();
+  profile.phase4_rvalueSeconds = secondsSince(start);
 }
 
 } // namespace slang::netlist

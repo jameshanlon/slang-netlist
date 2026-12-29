@@ -70,16 +70,15 @@ struct BarrierTest {
   /// The Phase 2 work of the test: reads, a clock, a hookup, and the
   /// creation of the node the hookup connects to.
   auto items() -> std::vector<std::function<void()>> {
-    auto sink = barrier.sink();
     return {
-        [=, this]() mutable { sink.addRvalue(r, lsp, {0, 7}, &reader0); },
-        [=, this]() mutable { sink.addRvalue(r, lsp, {2, 5}, &reader1); },
-        [=, this]() mutable { sink.addRvalue(s, lsp, {0, 7}, &reader1); },
-        [=, this]() mutable {
-          sink.addRvalue(r, lsp, {0, 0}, &reader2, ast::EdgeKind::PosEdge);
+        [this] { barrier.deferRvalue(r, lsp, {0, 7}, &reader0); },
+        [this] { barrier.deferRvalue(r, lsp, {2, 5}, &reader1); },
+        [this] { barrier.deferRvalue(s, lsp, {0, 7}, &reader1); },
+        [this] {
+          barrier.deferRvalue(r, lsp, {0, 0}, &reader2, ast::EdgeKind::PosEdge);
         },
-        [=, this]() mutable {
-          sink.addVariableHookup(lowDriver, r, {0, 7}, symbolRef(r));
+        [this] {
+          barrier.deferVariableHookup(lowDriver, r, {0, 7}, symbolRef(r));
         },
         [this] { barrier.addVariableNode(r, {0, 7}, storage); },
     };

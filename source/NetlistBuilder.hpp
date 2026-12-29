@@ -87,9 +87,6 @@ class NetlistBuilder
                          return toSymbolRef(sym);
                        }};
 
-  /// The handle through which blocks defer their lookups.
-  DeferredSink deferred{barrier.sink()};
-
   /// Orchestrator for the four build phases.
   BuildPipeline pipeline{*this};
 

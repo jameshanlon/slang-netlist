@@ -228,7 +228,8 @@ registered for the declaration in Phase 1 while leaving drivers
 contributed by other blocks alone (@c DriverUpdate::Supersede).
 
 Work that cannot be made order-independent is deferred instead, through
-the @c DeferredSink handle, and accumulates in a buffer per task:
+@c PhaseBarrier::deferRvalue and @c deferVariableHookup, and accumulates in
+a buffer per task:
 
 - <b>Pending R-values</b>: operands whose full set of drivers is not yet
   known.
@@ -236,9 +237,8 @@ the @c DeferredSink handle, and accumulates in a buffer per task:
   a variable's storage. The lookup has to wait, because the task that
   creates that node may still be running.
 
-The handle can only queue this work, and the table of variable nodes is
-private to the @c PhaseBarrier, which offers lookups only of port nodes
-before Phase 4. Ports are all created in Phase 1, so those lookups are
+The table of variable nodes is private to the @c PhaseBarrier, which offers
+lookups only of port nodes before Phase 4. Ports are all created in Phase 1, so those lookups are
 safe in any phase; any other lookup in Phase 2 cannot be written.
 
 <b>Phase 3: Drain (sequential).</b> After all Phase 2 tasks have completed,

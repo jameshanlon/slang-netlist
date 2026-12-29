@@ -271,12 +271,12 @@ void NetlistBuilder::addRvalue(ast::EvalContext &evalCtx,
   if (symbol.kind == ast::SymbolKind::ModportPort && node != nullptr) {
     for (auto &var : resolveInterfaceRef(
              evalCtx, symbol.as<ast::ModportPortSymbol>(), lsp)) {
-      deferred.addRvalue(var.symbol, lsp, var.bounds, node, edgeKind);
+      barrier.deferRvalue(var.symbol, lsp, var.bounds, node, edgeKind);
     }
     return;
   }
 
-  deferred.addRvalue(symbol, lsp, bounds, node, edgeKind);
+  barrier.deferRvalue(symbol, lsp, bounds, node, edgeKind);
 }
 
 void NetlistBuilder::hookupOutputPort(ast::ValueSymbol const &symbol,
@@ -399,12 +399,12 @@ void NetlistBuilder::mergeDrivers(DataFlowAnalysis &dfa,
           for (auto &var : resolveInterfaceRef(
                    evalCtx, symbol->as<ast::ModportPortSymbol>(),
                    *driver.lsp)) {
-            deferred.addVariableHookup(*driver.node, var.symbol, var.bounds,
-                                       symRef);
+            barrier.deferVariableHookup(*driver.node, var.symbol, var.bounds,
+                                        symRef);
           }
         } else if (symbol->kind == ast::SymbolKind::Variable) {
-          deferred.addVariableHookup(*driver.node, *symbol, it.bounds(),
-                                     symRef);
+          barrier.deferVariableHookup(*driver.node, *symbol, it.bounds(),
+                                      symRef);
         }
       }
     }

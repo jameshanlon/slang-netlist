@@ -68,11 +68,9 @@ void BuildPipeline::run(ast::Symbol const &root) {
 
 void BuildPipeline::finalize() {
   using Clock = std::chrono::steady_clock;
-  auto t0 = Clock::now();
   builder.barrier.resolve(profile);
-  auto t1 = Clock::now();
-  profile.phase4_rvalueSeconds = std::chrono::duration<double>(t1 - t0).count();
 
+  auto t1 = Clock::now();
   builder.graph.mergeParallelEdges();
   profile.phase5_mergeEdgesSeconds =
       std::chrono::duration<double>(Clock::now() - t1).count();
