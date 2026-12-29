@@ -76,9 +76,8 @@ private:
 /// A zipped segment covering `[concatLo, concatHi)` in a common bit
 /// space. `lhsSources` / `rhsSources` hold copies of the sources from
 /// whichever slice in each input list contained this segment's low
-/// bit. LSP-typed sources retain their original concat-space bounds;
-/// `driveLhsLspSegment` / `driveRhsLspSegment` narrow the driven range
-/// to the segment at consumption time.
+/// bit. LSP-typed sources retain their original concat-space bounds, so
+/// that the bits a segment covers can be mapped back onto the LSP.
 struct Segment {
   uint64_t concatLo;
   uint64_t concatHi;

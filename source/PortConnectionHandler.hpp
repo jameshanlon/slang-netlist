@@ -1,6 +1,6 @@
 #pragma once
 
-#include "BitSliceList.hpp"
+#include "BitAlignment.hpp"
 #include "CutRegistry.hpp"
 
 #include "slang/ast/EvalContext.h"
@@ -60,10 +60,9 @@ private:
   /// covering the bits it drives.
   auto buildPortSliceList(ast::PortSymbol const &symbol) -> BitSliceList;
 
-  /// Drive one aligned segment of a port connection. Each segment spans
-  /// exactly one port node (by construction of the formal slicelist),
-  /// so the segment's bits feed into or out of that single port node.
-  void drivePortSegment(Segment const &seg, bool isOutput,
+  /// Drive one aligned segment of a port connection, feeding its bits into
+  /// or out of the port nodes it writes.
+  void drivePortSegment(AlignedSegment const &seg, bool isOutput,
                         ast::EvalContext &evalCtx);
 
   NetlistBuilder &builder;

@@ -512,8 +512,9 @@ node to the target node.
 
 When @c BuilderOptions::resolveAssignBits is true (the default),
 @c DataFlowAnalysis::handle(AssignmentExpression) and
-@c NetlistBuilder::handlePortConnection decompose both sides of the
-assignment or connection into a @c BitSliceList and zip them onto a common
+@c PortConnectionHandler::handlePortConnection both pass the two sides of the
+assignment or connection to @c alignBits (in @c source/BitAlignment.cpp).
+It decomposes each side into a @c BitSliceList and zips them onto a common
 cut-point grid via @c alignSegments. The <em>cut-point grid</em> is the
 sorted union of every slice boundary on either side: the union is taken so
 that each resulting segment falls entirely within a single slice on the LHS
@@ -521,6 +522,15 @@ and a single slice on the RHS, and so that operands can therefore be
 matched bit-for-bit. Each segment becomes its own @c Assignment node, with
 the LHS driven from the LSPs that fall within the segment and RHS edges
 added only from LSPs that actually contribute to those bits.
+
+@c alignBits returns either a reason to fall back to the whole-expression
+walk, or each segment's writes and reads with every LSP mapped back to the
+bit range of its root symbol that the segment covers. It falls back when
+resolution is disabled, when either side is not integral, when the two
+slicelists differ in width, or when the target is written through a
+non-constant select. A target of zero width yields no segments. The callers
+decide the order in which reads and writes are applied, and what each one
+drives.
 
 Every segment is read before any segment is written. A blocking write
 updates the reaching definitions immediately, so an assignment that reads
@@ -574,7 +584,7 @@ and recognises five structural kinds; everything else collapses to a single
   side writes a variable, as in <tt>t++ & m</tt>, or, in an assignment, if
   @c expandOperations is set.
 
-For port connections @c NetlistBuilder::buildPortSliceList builds the formal
+For port connections @c PortConnectionHandler::buildPortSliceList builds the formal
 side from the @c Port nodes already registered for the symbol (one or more
 @c BitSliceSource::Kind::PortNode sources per segment, depending on how the
 port was split, since an inout port has both an input-side and an output-side
@@ -610,9 +620,8 @@ during Phase 1 and read during Phase 2:
   LSP's root has registered cuts intersecting the LSP's bounds,
   @c pushLsp emits a sub-slice per cut segment instead of a single slice
   covering the whole LSP. Each sub-slice keeps the full-LSP
-  @c srcLo / @c srcHi so the offset math in
-  @c driveLhsLspSegment / @c driveRhsLspSegment still recovers the
-  correct LSP-internal bit.
+  @c srcLo / @c srcHi so that @c alignBits still recovers the correct
+  LSP-internal bit.
 
 Together, these give bit-precise paths through patterns such as
 <tt>x ux(.x({b,a}), .y({d,c}))</tt> where the formal port, the

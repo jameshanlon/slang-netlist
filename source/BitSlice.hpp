@@ -61,9 +61,8 @@ struct BitSliceSource {
   /// For Lsp and PortNode sources, the source's original bit range in
   /// concat space. Preserved when a source is copied into a re-segmented
   /// unified slice or an `alignSegments` Segment; the owning slice or
-  /// segment range narrows independently. `driveLhsLspSegment` and
-  /// `driveRhsLspSegment` use `seg.concatLo - src.srcLo` to recover the
-  /// segment's offset into the root symbol's bit range.
+  /// segment range narrows independently, and `seg.concatLo - src.srcLo`
+  /// recovers the segment's offset into the root symbol's bit range.
   uint64_t srcLo = 0;
   uint64_t srcHi = 0;
 

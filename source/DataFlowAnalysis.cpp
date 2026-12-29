@@ -1,5 +1,5 @@
 #include "DataFlowAnalysis.hpp"
-#include "BitSliceList.hpp"
+#include "BitAlignment.hpp"
 #include "DriverMap.hpp"
 #include "NetlistBuilder.hpp"
 #include "OperationLowering.hpp"
@@ -325,63 +325,28 @@ void DataFlowAnalysis::handle(ast::AssignmentExpression const &expr) {
   assignmentDepth++;
   compoundTarget = expr.isCompound() ? &expr.left() : nullptr;
 
-  if (!builder.options.resolveAssignBits) {
-    handleAssignmentLegacy(expr);
-    return;
-  }
-
-  // Bit-aligned decomposition only makes sense for integral types whose
-  // selectable width is well-defined. Strings, unpacked aggregates, and
-  // other dynamically-sized types all fall through to the legacy walk
-  // cheaply rather than paying for a throwaway slicelist build.
-  if (!expr.left().type->isIntegral() || !expr.right().type->isIntegral()) {
-    handleAssignmentLegacy(expr);
-    return;
-  }
-
-  // Bit-aligned path. Pass the cut registry so LSPs split at cuts
-  // propagated from external concats at port boundaries.
-  CutRegistry const *cuts = builder.options.propCutsAcrossPorts
-                                ? &builder.portHandler.getCutRegistry()
-                                : nullptr;
-  auto lhsList = BitSliceList::build(expr.left(), getEvalContext(),
-                                     sliceAllocator, /*enabled=*/true, cuts);
-  auto rhsList = BitSliceList::build(
-      expr.right(), getEvalContext(), sliceAllocator, /*enabled=*/true, cuts,
-      /*splitBitwise=*/!builder.options.expandOperations);
-  // The two sides can still disagree on selectable width even when both
-  // are integral (e.g. an enum-to-logic coercion at a port connection
-  // re-parented here). Fall back rather than asserting.
-  if (lhsList.width() != rhsList.width()) {
-    handleAssignmentLegacy(expr);
-    return;
-  }
-
-  // A write through a non-constant select leaves an opaque LHS slice, which
-  // the segment walk has no way to drive. The legacy walk drives the
-  // select's whole static prefix, keeping its earlier definitions, and reads
-  // its selector.
-  auto isOpaque = [](BitSliceSource const &src) {
-    return src.kind == BitSliceSource::Kind::Opaque;
-  };
-  if (std::any_of(lhsList.begin(), lhsList.end(), [&](BitSlice const &slice) {
-        return std::any_of(slice.sources.begin(), slice.sources.end(),
-                           isOpaque);
-      })) {
+  // Pass the cut registry so LSPs split at cuts propagated from external
+  // concats at port boundaries.
+  AlignOptions options{.enabled = builder.options.resolveAssignBits,
+                       .cuts = builder.options.propCutsAcrossPorts
+                                   ? &builder.portHandler.getCutRegistry()
+                                   : nullptr,
+                       .splitBitwise = !builder.options.expandOperations};
+  auto alignment = alignBits(expr.left(), expr.right(), getEvalContext(),
+                             sliceAllocator, options);
+  if (alignment.isFallback()) {
     handleAssignmentLegacy(expr);
     return;
   }
 
   auto *savedCondition = getState().condition;
-
-  auto segments = alignSegments(lhsList, rhsList);
   SmallVector<NetlistNode *, 4> segNodes;
-  segNodes.reserve(segments.size());
+  segNodes.reserve(alignment.segments.size());
 
   // Read every segment before writing any of them, so that a blocking
   // assignment resolves its reads against the definitions reaching the
   // statement rather than its own, whichever segment performed them.
-  for (auto const &seg : segments) {
+  for (auto const &seg : alignment.segments) {
     // Restore the enclosing condition, which updateNode consumes, so each
     // segment's Assignment node gets its own control edge rather than
     // chaining off the previous segment.
@@ -391,63 +356,49 @@ void DataFlowAnalysis::handle(ast::AssignmentExpression const &expr) {
     updateNode(&segNode, false);
     segNodes.push_back(&segNode);
 
-    // Drive RHS: LSPs and opaque sub-visits attach to this segment's node.
-    if (!expr.isLValueArg()) {
-      for (auto const &src : seg.rhsSources) {
-        switch (src.kind) {
-        case BitSliceSource::Kind::Lsp:
-          driveRhsLspSegment(src, seg);
-          break;
-        case BitSliceSource::Kind::TopBit: {
-          auto bit = static_cast<int32_t>(src.path->lspBounds.second);
-          handleRvalue(*src.path->rootSymbol(), *src.path->lsp, {bit, bit});
-          break;
-        }
-        case BitSliceSource::Kind::Opaque: {
-          auto savedLVal = isLValue;
-          isLValue = false;
-          visitRvalue(*src.opaqueExpr);
-          isLValue = savedLVal;
-          // Rejoining a split state replaces it wholesale, so point the flow
-          // state back at this segment for the sources that follow.
-          getState().node = &segNode;
-          break;
-        }
-        case BitSliceSource::Kind::Padding:
-          // No driver.
-          break;
-        case BitSliceSource::Kind::Constant: {
-          if (getState().node == nullptr) {
-            break;
-          }
-          auto &constNode = builder.nodeFactory.createConstantForSegment(
-              src, seg, builder.toTextLocation(expr.sourceRange.start()));
-          builder.addDependency(constNode, *getState().node);
+    if (expr.isLValueArg()) {
+      continue;
+    }
+    for (auto const &read : seg.reads) {
+      switch (read.kind) {
+      case SegmentAccess::Kind::Value:
+        handleRvalue(*read.symbol, *read.expr, read.bounds);
+        break;
+      case SegmentAccess::Kind::Opaque: {
+        auto savedLVal = isLValue;
+        isLValue = false;
+        visitRvalue(*read.expr);
+        isLValue = savedLVal;
+        // Rejoining a split state replaces it wholesale, so point the flow
+        // state back at this segment for the reads that follow.
+        getState().node = &segNode;
+        break;
+      }
+      case SegmentAccess::Kind::Constant: {
+        if (getState().node == nullptr) {
           break;
         }
-        case BitSliceSource::Kind::PortNode:
-          // Not valid on the RHS of an assignment.
-          SLANG_UNREACHABLE;
-        }
+        auto &constNode = builder.nodeFactory.createSegmentConstant(
+            read, seg.width(),
+            builder.toTextLocation(expr.sourceRange.start()));
+        builder.addDependency(constNode, *getState().node);
+        break;
+      }
+      case SegmentAccess::Kind::PortNode:
+        SLANG_UNREACHABLE;
       }
     }
   }
 
-  // Drive LHS: every LSP source emits an lvalue note with the mapped
-  // sub-range on its root symbol.
   if (!prohibitLValue) {
     SLANG_ASSERT(!isLValue);
     isLValue = true;
     isBlocking = expr.isBlocking();
-    for (size_t i = 0; i < segments.size(); i++) {
-      auto const &seg = segments[i];
+    for (size_t i = 0; i < alignment.segments.size(); i++) {
       // Point the flow state back at the segment that read these bits.
       getState().node = segNodes[i];
-      for (auto const &src : seg.lhsSources) {
-        if (src.kind == BitSliceSource::Kind::Lsp) {
-          driveLhsLspSegment(src, seg);
-        }
-        // Padding/Opaque on LHS is unreachable — slang rejects them.
+      for (auto const &write : alignment.segments[i].writes) {
+        handleLvalue(*write.symbol, *write.expr, write.bounds);
       }
     }
     isLValue = false;
@@ -829,39 +780,5 @@ auto DataFlowAnalysis::unreachableState() -> AnalysisState {
 }
 
 auto DataFlowAnalysis::topState() -> AnalysisState { return {}; }
-
-void DataFlowAnalysis::driveLhsLspSegment(const BitSliceSource &src,
-                                          const Segment &seg) {
-  SLANG_ASSERT(src.kind == BitSliceSource::Kind::Lsp);
-  SLANG_ASSERT(seg.concatLo >= src.srcLo);
-  auto const &path = *src.path;
-  auto const &symbol = *path.rootSymbol();
-  auto const *lsp = path.lsp;
-  // Offset of this segment's LSB within the LSP's concat range.
-  auto offset = seg.concatLo - src.srcLo;
-  auto width = seg.width();
-  auto lo = static_cast<int32_t>(path.lspBounds.first + offset);
-  // `width - 1` because `DriverBitRange` is inclusive on both ends.
-  auto hi = static_cast<int32_t>(path.lspBounds.first + offset + width - 1);
-  DriverBitRange bounds{lo, hi};
-  handleLvalue(symbol, *lsp, bounds);
-}
-
-void DataFlowAnalysis::driveRhsLspSegment(const BitSliceSource &src,
-                                          const Segment &seg) {
-  SLANG_ASSERT(src.kind == BitSliceSource::Kind::Lsp);
-  SLANG_ASSERT(seg.concatLo >= src.srcLo);
-  auto const &path = *src.path;
-  auto const &symbol = *path.rootSymbol();
-  auto const *lsp = path.lsp;
-  // Offset of this segment's LSB within the LSP's concat range.
-  auto offset = seg.concatLo - src.srcLo;
-  auto width = seg.width();
-  auto lo = static_cast<int32_t>(path.lspBounds.first + offset);
-  // `width - 1` because `DriverBitRange` is inclusive on both ends.
-  auto hi = static_cast<int32_t>(path.lspBounds.first + offset + width - 1);
-  DriverBitRange bounds{lo, hi};
-  handleRvalue(symbol, *lsp, bounds);
-}
 
 } // namespace slang::netlist

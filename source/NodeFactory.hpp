@@ -1,7 +1,5 @@
 #pragma once
 
-#include "BitSlice.hpp"
-
 #include "netlist/DriverBitRange.hpp"
 #include "netlist/NetlistNode.hpp"
 #include "netlist/TextLocation.hpp"
@@ -16,7 +14,7 @@
 namespace slang::netlist {
 
 class NetlistBuilder;
-struct Segment;
+struct SegmentAccess;
 
 /// Centralizes creation of netlist nodes. Each method allocates the
 /// appropriate node, registers it with the builder's `NetlistGraph`,
@@ -48,15 +46,11 @@ public:
   auto createConstant(ConstantValue value, uint64_t width,
                       TextLocation location) -> NetlistNode &;
 
-  /// Materialize a Constant node for the bits a
-  /// `BitSliceSource::Kind::Constant` source contributes to one aligned
-  /// segment. Slices @p src's value down to the segment's bit range when
-  /// wider, derives the node location from the source's recorded
-  /// expression (falling back to @p fallbackLoc for synthetic constants
-  /// like zero-extension padding), and registers the node in the graph.
-  /// Caller is responsible for adding edges out of it.
-  auto createConstantForSegment(BitSliceSource const &src, Segment const &seg,
-                                TextLocation fallbackLoc) -> NetlistNode &;
+  /// Create a Constant node for a constant read by an aligned segment of
+  /// width @p width. The node is located at the literal, or at
+  /// @p fallbackLoc for a synthetic constant such as zero-extension padding.
+  auto createSegmentConstant(SegmentAccess const &access, uint64_t width,
+                             TextLocation fallbackLoc) -> NetlistNode &;
 
   /// Create an operator node for a single expression operator.
   auto createOperation(OperationKind op, uint64_t width, bool isSigned,

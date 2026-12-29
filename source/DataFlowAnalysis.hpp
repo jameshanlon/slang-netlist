@@ -18,8 +18,6 @@
 namespace slang::netlist {
 
 class NetlistBuilder;
-struct BitSliceSource;
-struct Segment;
 
 struct AnalysisState {
 
@@ -293,9 +291,6 @@ private:
                             NetlistNode *node, DriverUpdate mode);
 
   void processNonBlockingLvalues();
-
-  void driveLhsLspSegment(const BitSliceSource &src, const Segment &seg);
-  void driveRhsLspSegment(const BitSliceSource &src, const Segment &seg);
 };
 
 } // namespace slang::netlist
