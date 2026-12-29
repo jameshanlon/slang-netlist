@@ -86,42 +86,6 @@ void NetlistBuilder::build(const ast::Symbol &root) { pipeline.run(root); }
 
 void NetlistBuilder::finalize() { pipeline.finalize(); }
 
-void NetlistBuilder::addDependency(NetlistNode &source, NetlistNode &target) {
-  source.getOrAddEdge(target);
-}
-
-void NetlistBuilder::addDependency(NetlistNode &source, NetlistNode &target,
-                                   SymbolReference const *symbol,
-                                   DriverBitRange bounds,
-                                   ast::EdgeKind edgeKind) {
-
-  // Retrieve the bounds of the driving node, if any.
-  auto nodeBounds = source.getBounds();
-
-  // By default, use the specified bounds for the edge.
-  auto edgeBounds = bounds;
-
-  // If the source node has specific bounds, intersect them with the specified
-  // bounds to determine the actual driven range.
-  if (nodeBounds.has_value() && bounds.overlaps(ConstantRange(*nodeBounds))) {
-    auto newRange = bounds.intersect(ConstantRange(*nodeBounds));
-    edgeBounds = {newRange.lower(), newRange.upper()};
-  }
-
-  DEBUG_PRINT("New edge {} from node {} to node {} via {}{}\n",
-              toString(edgeKind), source.ID, target.ID,
-              symbol != nullptr ? symbol->hierarchicalPath : std::string{},
-              toString(edgeBounds));
-
-  auto &edge = source.getOrAddEdge(target);
-  if (!edge.setVariable(symbol, edgeBounds, edgeKind)) {
-    // The existing edge describes a different symbol or edge kind, or a
-    // range of this symbol that is not contiguous with it; each of those
-    // needs an edge of its own. Phase 5 merges any that turn out to abut.
-    source.addEdge(target).setVariable(symbol, edgeBounds, edgeKind);
-  }
-}
-
 auto NetlistBuilder::getDriverPathName(ast::ValueSymbol const &symbol,
                                        analysis::ValueDriver const &driver)
     -> std::string {

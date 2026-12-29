@@ -210,14 +210,18 @@ private:
     return variables.lookup(symbol);
   }
 
-  /// Add a dependency between two nodes in the netlist.
-  void addDependency(NetlistNode &source, NetlistNode &target);
+  /// Add an unannotated dependency between two nodes in the netlist.
+  void addDependency(NetlistNode &source, NetlistNode &target) {
+    graph.addDependency(source, target);
+  }
 
-  /// Add a dependency between two nodes in the netlist.
-  /// Specify the symbol and bounds that are being driven to annotate the edge.
+  /// Add a dependency between two nodes in the netlist, annotated with the
+  /// symbol and bounds being driven.
   void addDependency(NetlistNode &source, NetlistNode &target,
                      SymbolReference const *symbol, DriverBitRange bounds,
-                     ast::EdgeKind edgeKind = ast::EdgeKind::None);
+                     ast::EdgeKind edgeKind = ast::EdgeKind::None) {
+    graph.addDependency(source, target, symbol, bounds, edgeKind);
+  }
 
   /// Add a list of drivers to the target node. Annotate the edges with the
   /// driven symbol and its bounds.

@@ -104,7 +104,7 @@ void PendingRvalueQueue::emitEdgesFor(PendingRvalue const &pending) {
   // blocks that co-drive part of the range. When
   // the interval map has split a single contiguous driver range into
   // abutting sub-intervals, multiple emissions collide on the same
-  // (source, target) edge and NetlistEdge::setVariable unions their
+  // (source, target) edge and NetlistGraph::addDependency unions their
   // bounds back into the original range.
   builder.drivers.forEachDriverInterval(
       *pending.symbol, pending.bounds,

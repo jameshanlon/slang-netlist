@@ -38,6 +38,50 @@ auto edgeMergeKey(NetlistEdge const *edge) {
 
 } // namespace
 
+auto NetlistGraph::addDependency(NetlistNode &source, NetlistNode &target)
+    -> NetlistEdge & {
+  return source.reuseOrAddEdge(
+      target, [](NetlistEdge const &edge) { return !edge.hasSymbol(); },
+      [](NetlistEdge &) {});
+}
+
+auto NetlistGraph::addDependency(NetlistNode &source, NetlistNode &target,
+                                 SymbolReference const *symbol,
+                                 DriverBitRange bounds, ast::EdgeKind edgeKind)
+    -> NetlistEdge & {
+  if (symbol == nullptr) {
+    return addDependency(source, target);
+  }
+
+  // A source standing for part of a value drives only its own bits.
+  if (auto nodeBounds = source.getBounds()) {
+    bounds = bounds.intersection(*nodeBounds).value_or(bounds);
+  }
+
+  DEBUG_PRINT("New edge {} from node {} to node {} via {}{}\n",
+              toString(edgeKind), source.ID, target.ID,
+              symbol->hierarchicalPath, toString(bounds));
+
+  // Only the first edge to the target is offered for reuse. A later
+  // parallel edge that would also have matched is left for
+  // mergeParallelEdges to combine.
+  return source.reuseOrAddEdge(
+      target,
+      [&](NetlistEdge &edge) {
+        if (edge.symbol != symbol || edge.edgeKind != edgeKind ||
+            !edge.bounds.isContiguousWith(bounds)) {
+          return false;
+        }
+        edge.bounds = edge.bounds.unionWith(bounds);
+        return true;
+      },
+      [&](NetlistEdge &edge) {
+        edge.symbol = symbol;
+        edge.bounds = bounds;
+        edge.edgeKind = edgeKind;
+      });
+}
+
 void NetlistGraph::mergeParallelEdges() {
   std::vector<NetlistEdge *> candidates;
   std::vector<NetlistEdge const *> absorbed;
@@ -47,12 +91,9 @@ void NetlistGraph::mergeParallelEdges() {
       continue;
     }
 
-    // Unannotated edges carry no range, so they are never merged.
     candidates.clear();
     for (auto const &edge : node->getOutEdges()) {
-      if (edge->hasSymbol()) {
-        candidates.push_back(edge.get());
-      }
+      candidates.push_back(edge.get());
     }
     std::ranges::sort(candidates, {}, edgeMergeKey);
 
@@ -61,8 +102,10 @@ void NetlistGraph::mergeParallelEdges() {
     absorbed.clear();
     NetlistEdge *keep = nullptr;
     for (auto *edge : candidates) {
+      // Unannotated edges carry no range, so any two in a group are
+      // duplicates.
       if (keep != nullptr && edgeGroupKey(keep) == edgeGroupKey(edge) &&
-          keep->bounds.isContiguousWith(edge->bounds)) {
+          (!edge->hasSymbol() || keep->bounds.isContiguousWith(edge->bounds))) {
         keep->bounds = keep->bounds.unionWith(edge->bounds);
         absorbed.push_back(edge);
       } else {

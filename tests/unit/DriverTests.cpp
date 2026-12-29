@@ -97,7 +97,7 @@ TEST_CASE("Driver query on directly-written output port", "[Drivers]") {
   // the interval map ends up splitting one driver's range because of the
   // overlap. The graph-based getDrivers must still return the correct driver
   // set per bit — exercising both the hookupOutputPort fallback (when an
-  // exact-bounds port lookup misses) and the setVariable hull collapse.
+  // exact-bounds port lookup misses) and the merging of abutting ranges.
   auto const &tree = (R"(
 module m(input logic cond, input logic [7:0] a, b, output logic [7:0] x);
   always_comb begin
