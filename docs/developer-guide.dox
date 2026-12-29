@@ -378,6 +378,11 @@ Thread safety is achieved through several mechanisms:
   and @c NetlistGraph's fan-in/fan-out queries. Header lives under
   @c source/ rather than @c include/netlist/ since it is not part of the
   public API.
+- @c NetlistQuery: the queries @c slang-netlist exposes (registers, find,
+  fan-in/fan-out, sensitivity, constant drivers and per-bit drivers),
+  returning structured rows. Listing queries take @c QueryFilters for the
+  @c --scope/--name filters, and @c NodeSpec parses a name with an optional
+  bit range.
 
 @subsection arch-tooling Tooling
 

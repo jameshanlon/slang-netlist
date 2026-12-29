@@ -5,6 +5,7 @@ add_library(
   CanonicalBodyResolver.cpp
   CombLoops.cpp
   NetlistNode.cpp
+  NetlistQuery.cpp
   NetlistBuilder.cpp
   NetlistGraph.cpp
   DataFlowAnalysis.cpp

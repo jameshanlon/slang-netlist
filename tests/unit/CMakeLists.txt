@@ -29,6 +29,7 @@ add_executable(
   ParallelTests.cpp
   PathTests.cpp
   PortTests.cpp
+  QueryTests.cpp
   ReportTests.cpp
   SequentialStateTests.cpp
   SerializerTests.cpp
