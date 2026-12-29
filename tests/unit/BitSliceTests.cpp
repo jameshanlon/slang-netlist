@@ -4,6 +4,7 @@
 
 #include "slang/ast/EvalContext.h"
 #include "slang/ast/Expression.h"
+#include "slang/ast/expressions/OperatorExpressions.h"
 #include "slang/util/BumpAllocator.h"
 
 using namespace slang;
@@ -279,4 +280,141 @@ TEST_CASE("BitSliceList: zero-count replication contributes no slices",
   CHECK(list[0].concatHi == 1);
   CHECK(list[1].concatLo == 1);
   CHECK(list[1].concatHi == 2);
+}
+
+namespace {
+
+/// Render a slice list as `[lo,hi)` ranges with one letter per source: L for
+/// an LSP, T for a top bit, O for opaque, P for padding, and the value of a
+/// constant.
+auto describe(BitSliceList const &list) -> std::string {
+  std::string result;
+  for (auto const &slice : list) {
+    result += "[" + std::to_string(slice.concatLo) + "," +
+              std::to_string(slice.concatHi) + ")";
+    for (auto const &src : slice.sources) {
+      switch (src.kind) {
+      case BitSliceSource::Kind::Lsp:
+        result += "L";
+        break;
+      case BitSliceSource::Kind::Opaque:
+        result += "O";
+        break;
+      case BitSliceSource::Kind::Padding:
+        result += "P";
+        break;
+      case BitSliceSource::Kind::TopBit:
+        result += "T";
+        break;
+      case BitSliceSource::Kind::Constant:
+        result += src.constantValue.toString();
+        break;
+      default:
+        result += "?";
+        break;
+      }
+    }
+  }
+  return result;
+}
+
+} // namespace
+
+TEST_CASE("BitSliceList: bitwise operators", "[BitSliceList]") {
+  struct Case {
+    std::string rhs;
+    std::string expected;
+  };
+  std::vector<Case> const cases = {
+      // Operands of one slice each stay one slice.
+      {"a & b", "[0,4)LL"},
+      {"~a", "[0,4)L"},
+      // The operands' cut points are merged.
+      {"{a[1:0], b[1:0]} ^ {a[2:0], b[0]}", "[0,1)LL[1,2)LL[2,4)LL"},
+      // A constant that decides the result removes the other operand.
+      {"a & 4'b0011", "[0,2)L[2,4)2'b0"},
+      {"4'b0011 | a", "[0,2)2'b11[2,4)L"},
+      {"a & b & 4'b0011", "[0,2)LL[2,4)2'b0"},
+      {"a & (4'b0110 & b) & 4'b0011", "[0,1)1'b0[1,2)LL[2,4)2'b0"},
+      {"a & MASK", "[0,2)L[2,4)2'b0"},
+      {"a & {MASK[1:0], b[1:0]}", "[0,2)LL[2,4)L"},
+      {"a & {MASK[3:2], b[1:0]}", "[0,2)LL[2,4)2'b0"},
+      {"a & ~4'b1100", "[0,2)L[2,4)2'b0"},
+      // Zeros combined with zeros stay constant through a second operator.
+      {"(a & 4'b0011) | (b & 4'b0110)", "[0,1)L[1,2)LL[2,3)L[3,4)1'b0"},
+      // An unknown bit does not decide the result.
+      {"a & 4'bxx11", "[0,4)L"},
+      // No constant decides an exclusive or.
+      {"a ^ 4'b0011", "[0,4)L"},
+      {"a ~^ 4'b0011", "[0,4)L"},
+      // Constant bits of both operands are combined.
+      {"{a[1:0], 2'b01} ^ {b[1:0], 2'b11}", "[0,2)2'b10[2,4)LL"},
+      {"{a[1:0], 2'b01} ~^ {b[1:0], 2'b11}", "[0,2)2'b1[2,4)LL"},
+      // A replicated bit does not split the other operand.
+      {"{4{s}} & a", "[0,4)TL"},
+      {"{{2{s}}, {2{a[0]}}} & a", "[0,2)TL[2,4)TL"},
+      {"{2{a[1:0] + b[1:0]}} & p", "[0,4)OL"},
+      // A constant arm is not a known value of the operand.
+      {"~(s ? 4'b0011 : a)", "[0,4)LO"},
+      {"(s ? 4'b0011 : a) ^ 4'b1111", "[0,4)LO"},
+      // Other operators under a bitwise one are opaque.
+      {"(a + b) & 4'b0011", "[0,2)O[2,4)2'b0"},
+      // Sign extension reads the sign bit of the extended operand.
+      {"n & p", "[0,2)LL[2,4)TL"},
+      {"t4'(n) & a", "[0,2)LL[2,4)TL"},
+      {"t4'(signed'({1'b0, s})) | a", "[0,1)LL[1,2)L[2,4)L"},
+      // An unsigned operand makes the whole expression zero extend.
+      {"n & a", "[0,2)LL[2,4)2'b0"},
+      {"s ? n : (p & p)", "[0,2)LLLO[2,4)TLLO"},
+  };
+  for (auto const &[rhs, expected] : cases) {
+    DYNAMIC_SECTION(rhs) {
+      ExprHarness h("typedef logic [3:0] t4; "
+                    "localparam logic [3:0] MASK = 4'b0011; logic s; "
+                    "logic signed [1:0] n; logic signed [3:0] p; "
+                    "logic [3:0] a, b, r; assign r = " +
+                    rhs + ";");
+      auto list = BitSliceList::build(*h.expr, *h.evalCtx, h.alloc);
+      CHECK(describe(list) == expected);
+    }
+  }
+}
+
+TEST_CASE("BitSliceList: bitwise operator nested in a concat",
+          "[BitSliceList]") {
+  // Sources are rebased onto the enclosing list, so that the offset into
+  // each operand can still be recovered.
+  ExprHarness h("logic [3:0] a; logic [5:0] r; "
+                "assign r = {a & 4'b1100, 2'b01};");
+  auto list = BitSliceList::build(*h.expr, *h.evalCtx, h.alloc);
+  REQUIRE(describe(list) == "[0,2)2'b1[2,4)2'b0[4,6)L");
+  CHECK(list[2].sources[0].srcLo == 2);
+  CHECK(list[2].sources[0].srcHi == 6);
+}
+
+TEST_CASE("BitSliceList: bitwise operator with too many slices is opaque",
+          "[BitSliceList]") {
+  std::vector<std::string> const cases = {
+      "a & {W/2{2'b01}}", "~{2{b & {W/4{2'b01}}}}", "a & b & {W/2{2'b01}}"};
+  for (auto const &rhs : cases) {
+    DYNAMIC_SECTION(rhs) {
+      auto count = [&](std::string const &width) {
+        ExprHarness h(
+            "localparam W = " + width +
+            "; logic [W-1:0] a, r; logic [W/2-1:0] b; assign r = " + rhs + ";");
+        return BitSliceList::build(*h.expr, *h.evalCtx, h.alloc).size();
+      };
+      CHECK(count("8") > 1);
+      CHECK(count("4096") == 1);
+    }
+  }
+}
+
+TEST_CASE("BitSliceList: a masked bit keeps the location of the mask",
+          "[BitSliceList]") {
+  ExprHarness h("logic [3:0] a, r; assign r = a & 4'b0011;");
+  auto list = BitSliceList::build(*h.expr, *h.evalCtx, h.alloc);
+  REQUIRE(describe(list) == "[0,2)L[2,4)2'b0");
+  auto const &mask = h.expr->as<BinaryExpression>().right();
+  CHECK(list[1].sources[0].constantExpr == &mask);
 }

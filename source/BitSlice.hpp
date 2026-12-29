@@ -29,6 +29,10 @@ struct BitSliceSource {
     /// conversion. Produces no dependency edges. Zero-extension is
     /// represented as `Constant` instead.
     Padding,
+    /// The source is the top bit of an LSP expression, read by every bit of
+    /// the owning slice, as in a replicated bit. Used in place of `Padding`
+    /// where sign-extension bits are combined with other bits.
+    TopBit,
     /// The source is an arbitrary expression (arithmetic, call, streaming
     /// concat, non-constant select, or a conditional operator's condition).
     /// Any LSPs inside fan into the full bit range of the slice owning
@@ -45,7 +49,7 @@ struct BitSliceSource {
   };
 
   Kind kind = Kind::Opaque;
-  const ast::ValuePath *path = nullptr;        // Lsp
+  const ast::ValuePath *path = nullptr;        // Lsp, TopBit
   const ast::Expression *opaqueExpr = nullptr; // Opaque
   NetlistNode *portNode = nullptr;             // PortNode
   bool padIsSignExtension = false;             // Padding

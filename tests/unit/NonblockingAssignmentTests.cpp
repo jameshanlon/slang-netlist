@@ -20,11 +20,15 @@ endmodule
   N3 [label="Out port z"]
   N4 [label="Assignment"]
   N5 [label="Assignment"]
+  N6 [label="Assignment"]
+  N7 [label="Const 3'b0"]
   N1 -> N4 [label="a[0]"]
   N1 -> N5 [label="a[0]"]
   N2 -> N5 [label="b[0]"]
   N4 -> N3 [label="z[0]"]
-  N5 -> N4 [label="t[3:0]"]
+  N5 -> N4 [label="t[0]"]
+  N6 -> N4 [label="t[3:1]"]
+  N7 -> N6
 }
 )");
 }

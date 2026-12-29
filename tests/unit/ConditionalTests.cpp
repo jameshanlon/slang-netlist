@@ -523,3 +523,25 @@ endmodule
   CHECK(test.pathExists("m.a", "m.z"));
   CHECK(test.pathExists("m.b", "m.z"));
 }
+
+TEST_CASE("A write in a sign-extended ternary arm happens once",
+          "[Conditionals]") {
+  auto const &tree = R"(
+module m(input logic c, input logic signed [1:0] a,
+         input logic signed [3:0] p, q, output logic signed [3:0] y,
+         output logic signed [1:0] z);
+  logic signed [1:0] t;
+  always_comb begin
+    t = a;
+    y = c ? t++ : p & q;
+    z = t;
+  end
+endmodule
+)";
+  const NetlistTest test(tree);
+  // a -> (t = a) -> (t++) -> (z = t) -> z
+  auto path = test.findPath("m.a", "m.z");
+  CHECK(std::count_if(path.begin(), path.end(), [](NetlistNode const *node) {
+          return node->kind == NodeKind::Assignment;
+        }) == 3);
+}

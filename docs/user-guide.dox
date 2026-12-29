@@ -69,8 +69,8 @@ the full option list.
 - @c --stats: print phase timings and peak memory to stderr.
 - @c --stats-json: print phase timings and peak memory in JSON format to stdout.
 - @c --no-resolve-assign-bits: disable bit-aligned dependency resolution of
-  concatenations, replications, conversions, and equal-width conditional
-  operators in assignments and port connections; see
+  concatenations, replications, conversions, bitwise operators, and
+  equal-width conditional operators in assignments and port connections; see
   @ref bit-dependency-resolution.
 - @c --no-prop-cuts-across-ports: disable propagation of concat-induced
   cut points across module port boundaries. With this set, port nodes
@@ -544,16 +544,33 @@ endmodule
 
 The graph reports @c a→c and @c b→d but no cross-bit paths.
 
+The bitwise operators @c &, @c |, @c ^, @c ~^ and @c ~ are resolved the same
+way, so in <tt>y = a & b</tt> bit 0 of @c y depends only on bit 0 of @c a
+and @c b. Where a constant operand decides a bit of the result, as a zero
+does for @c & and a one for @c |, that bit has no dependency on the other
+operand: in <tt>y = a & 2'b01</tt>, @c y[1] does not depend on @c a. When a
+sign-extended value is an operand of one of these operators, or an arm of a
+@c \?: that contains one, the extra bits depend on its sign bit.
+
 @par Known limitations
 
-- Operators are not analysed bit-by-bit. As soon as an expression contains
-  arithmetic (@c +, @c -, @c *, …), a bitwise or relational operator, a
-  reduction, a function call, a streaming concatenation, a non-constant
-  select, a narrowing conversion, or a pattern-bearing conditional, every
-  symbol read inside that expression is treated as contributing to every
-  bit the expression produces. So in <tt>y = a & b</tt> the graph still
-  records that every bit of @c y depends on every bit of @c a and @c b,
-  even though @c & is bitwise in nature.
+- Operators other than the bitwise ones are not analysed bit-by-bit. As soon
+  as an expression contains arithmetic (@c +, @c -, @c *, …), a relational
+  operator, a reduction, a function call, a streaming concatenation, a
+  non-constant select, a narrowing conversion (as in <tt>y = a & 1</tt>, where
+  the literal is 32 bits wide), or a pattern-bearing conditional, every symbol
+  read inside that expression is treated as contributing to every bit the
+  expression produces. So in
+  <tt>y = a + b</tt> the graph records that every bit of @c y depends on
+  every bit of @c a and @c b.
+- A mask only removes dependencies when it is a constant expression, such as
+  a literal or a parameter. A net assigned a constant is not looked through.
+- A compound assignment such as <tt>y &= a</tt> reads the whole of @c y for
+  every bit it assigns.
+- A bitwise operator is not resolved bit-by-bit if that would split it into
+  more than 64 pieces.
+- A mask in a port connection, as in <tt>.in(a & 2'b01)</tt>, does not split
+  the port, so paths through the port can still mix its bits.
 - Bit-aligned resolution only applies to integral types whose widths agree
   on both sides. Strings, unpacked aggregates, and dynamically-sized types,
   along with assignments where the two sides have different selectable
@@ -577,12 +594,14 @@ actual side of the connection is a concat.
 Operator expansion is off by default and is turned on with
 @c --expand-operations on the @c slang-netlist CLI, or by passing
 @c expand_operations=True to @c NetlistGraph.build in the Python bindings.
-It adds nodes rather than dependencies: the paths that exist with it off
-also exist with it on, each now naming the operators it passes through. It
-never removes one, though it can expose a dependency the default path
-misses when a conditional arm assigns. It does not make
-<tt>y = a & b</tt> bit-precise, as the bit-level fan-in is unchanged and
-the limitation above still describes it.
+The paths that exist with it off also exist with it on, each now naming the
+operators it passes through. The exception is a path through an automatic
+variable that is an operand of a bitwise operator. Expansion can also expose a
+dependency the default path misses when a conditional arm assigns. Each
+operator is expanded as a whole, so with it on the bitwise operators in
+assignments are not resolved bit-by-bit: every bit of <tt>y = a & b</tt>
+depends on every bit of @c a and @c b, and paths and combinational loops that
+the default rules out can be reported.
 
 Expansion never reaches a top-level @c \?: in an assignment, because slang
 binds the narrow arm of <tt>y = c ? a : b</tt> as a width-extending
