@@ -297,3 +297,95 @@ TEST_CASE("DriverMap merge into an empty map copies the other", "[DriverMap]") {
   fixture.apply(other, {{3, 0}, {B}, R});
   CHECK(fixture.snapshot(map) == std::vector<Interval>{{{0, 7}, {A}}});
 }
+
+namespace {
+
+/// One step of resolving a read: a driven part with its drivers, or an
+/// undriven part with none.
+struct ReadPart {
+  std::pair<int32_t, int32_t> bounds;
+  bool driven;
+  Ids drivers;
+
+  auto operator==(ReadPart const &) const -> bool = default;
+
+  friend auto operator<<(std::ostream &os, ReadPart const &part)
+      -> std::ostream & {
+    os << (part.driven ? "driven" : "undriven") << "[" << part.bounds.first
+       << ":" << part.bounds.second << "]{";
+    for (auto id : part.drivers) {
+      os << " " << id;
+    }
+    return os << " }";
+  }
+};
+
+struct ReadCase {
+  char const *name;
+  std::vector<Write> existing;
+  std::pair<int32_t, int32_t> read;
+  std::vector<ReadPart> expected;
+};
+
+} // namespace
+
+TEST_CASE("DriverMap resolveRead", "[DriverMap]") {
+  std::vector<ReadCase> const cases = {
+      {"from an empty map", {}, {7, 0}, {{{0, 7}, false, {}}}},
+      {"inside a definition",
+       {{{7, 0}, {A}, R}},
+       {5, 2},
+       {{{2, 5}, true, {A}}}},
+      {"covering a definition",
+       {{{5, 2}, {A}, R}},
+       {7, 0},
+       {{{0, 1}, false, {}}, {{2, 5}, true, {A}}, {{6, 7}, false, {}}}},
+      {"overlapping the bottom of a definition",
+       {{{5, 2}, {A}, R}},
+       {7, 4},
+       {{{4, 5}, true, {A}}, {{6, 7}, false, {}}}},
+      {"overlapping the top of a definition",
+       {{{5, 2}, {A}, R}},
+       {3, 0},
+       {{{0, 1}, false, {}}, {{2, 3}, true, {A}}}},
+      {"disjoint from a definition",
+       {{{7, 4}, {A}, R}},
+       {3, 0},
+       {{{0, 3}, false, {}}}},
+      {"spanning several definitions",
+       {{{1, 0}, {A}, R}, {{3, 2}, {B}, R}, {{7, 6}, {C}, R}},
+       {7, 0},
+       {{{0, 1}, true, {A}},
+        {{2, 3}, true, {B}},
+        {{4, 5}, false, {}},
+        {{6, 7}, true, {C}}}},
+      {"with ascending bounds",
+       {{{5, 2}, {A}, R}},
+       {0, 3},
+       {{{0, 1}, false, {}}, {{2, 3}, true, {A}}}},
+  };
+
+  for (auto const &c : cases) {
+    DYNAMIC_SECTION(c.name) {
+      Fixture fixture;
+      DriverMap map;
+      for (auto const &write : c.existing) {
+        fixture.apply(map, write);
+      }
+      std::vector<ReadPart> parts;
+      map.resolveRead(
+          DriverBitRange(c.read.first, c.read.second),
+          [&](DriverBitRange bounds, DriverList const &list) {
+            Ids ids;
+            for (auto const &driver : list) {
+              ids.insert(fixture.toId(driver.node));
+            }
+            parts.push_back({bounds.toPair(), true, ids});
+          },
+          [&](DriverBitRange bounds) {
+            parts.push_back({bounds.toPair(), false, {}});
+          });
+      CHECK(parts == c.expected);
+    }
+  }
+}
