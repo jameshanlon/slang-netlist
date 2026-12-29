@@ -34,18 +34,14 @@ public:
   void addDrivers(ast::ValueSymbol const &symbol, DriverBitRange bounds,
                   DriverList const &driverList, DriverUpdate mode);
 
-  /// Resolve a read of @p bounds of @p symbol against its drivers, as for
-  /// DriverMap::resolveRead. The whole read is undriven if the symbol has no
-  /// drivers.
-  template <typename D, typename U>
+  /// Invoke @p onDriven with each part of a read of @p bounds of @p symbol
+  /// that has drivers, and those drivers, as for DriverMap::resolveRead.
+  template <typename D>
   void resolveRead(ast::ValueSymbol const &symbol, DriverBitRange bounds,
-                   D &&onDriven, U &&onUndriven) const {
-    bool found = slots.cvisit(&symbol, [&](const auto &pair) {
-      pair.second->drivers.resolveRead(bounds, onDriven, onUndriven);
+                   D &&onDriven) const {
+    slots.cvisit(&symbol, [&](const auto &pair) {
+      pair.second->drivers.resolveRead(bounds, onDriven, [](DriverBitRange) {});
     });
-    if (!found) {
-      onUndriven(bounds);
-    }
   }
 };
 

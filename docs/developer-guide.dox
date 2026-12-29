@@ -258,8 +258,8 @@ It then iterates over every pending R-value and connects it to its
 driver(s) in the graph. For each pending entry, @c emitEdgesFor resolves
 the read against the design-wide driver intervals (via
 @c ValueTracker::resolveRead) and emits an edge per driver, annotated with
-the precise sub-range the R-value actually reads. Reads resolve only this way, which is what keeps
-those sub-ranges exact: a @c State or @c Variable node covering the whole
+the precise sub-range the R-value actually reads. Reads resolve only this
+way, which is what keeps those sub-ranges exact: a @c State or @c Variable node covering the whole
 range is itself recorded as a driver of it, so taking a single edge to such
 a node whenever one existed would hide any block co-driving part of the
 range. When the queue size exceeds

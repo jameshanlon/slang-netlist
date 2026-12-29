@@ -278,7 +278,7 @@ void NetlistBuilder::addDriversToNode(DriverList const &drivers,
                                       SymbolReference const *symbol,
                                       DriverBitRange bounds,
                                       ast::EdgeKind edgeKind) {
-  for (auto driver : drivers) {
+  for (auto const &driver : drivers) {
     if (driver.node != nullptr) {
       addDependency(*driver.node, node, symbol, bounds, edgeKind);
     }

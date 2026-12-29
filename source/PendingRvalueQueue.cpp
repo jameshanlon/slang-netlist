@@ -107,8 +107,7 @@ void PendingRvalueQueue::emitEdgesFor(PendingRvalue const &pending) {
       [&](DriverBitRange bounds, DriverList const &driverList) {
         builder.addDriversToNode(driverList, *pending.node, symRef, bounds,
                                  pending.edgeKind);
-      },
-      [](DriverBitRange) {});
+      });
 }
 
 void PendingRvalueQueue::resolveSequential() {

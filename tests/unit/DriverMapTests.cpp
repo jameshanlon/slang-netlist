@@ -69,6 +69,14 @@ struct Fixture {
     return -1;
   }
 
+  auto toIds(DriverList const &list) const -> Ids {
+    Ids ids;
+    for (auto const &driver : list) {
+      ids.insert(toId(driver.node));
+    }
+    return ids;
+  }
+
   void apply(DriverMap &map, Write const &write) {
     map.addDrivers(DriverBitRange(write.range.first, write.range.second),
                    toList(write.drivers), write.mode);
@@ -79,10 +87,7 @@ struct Fixture {
   auto snapshot(DriverMap const &map) const -> std::vector<Interval> {
     std::vector<Interval> result;
     map.forEachInterval([&](DriverBitRange bounds, DriverList const &list) {
-      Ids ids;
-      for (auto const &driver : list) {
-        ids.insert(toId(driver.node));
-      }
+      auto ids = toIds(list);
       if (!result.empty() &&
           result.back().bounds.second + 1 == bounds.lower() &&
           result.back().drivers == ids) {
@@ -300,69 +305,43 @@ TEST_CASE("DriverMap merge into an empty map copies the other", "[DriverMap]") {
 
 namespace {
 
-/// One step of resolving a read: a driven part with its drivers, or an
-/// undriven part with none.
-struct ReadPart {
-  std::pair<int32_t, int32_t> bounds;
-  bool driven;
-  Ids drivers;
-
-  auto operator==(ReadPart const &) const -> bool = default;
-
-  friend auto operator<<(std::ostream &os, ReadPart const &part)
-      -> std::ostream & {
-    os << (part.driven ? "driven" : "undriven") << "[" << part.bounds.first
-       << ":" << part.bounds.second << "]{";
-    for (auto id : part.drivers) {
-      os << " " << id;
-    }
-    return os << " }";
-  }
-};
-
 struct ReadCase {
   char const *name;
   std::vector<Write> existing;
   std::pair<int32_t, int32_t> read;
-  std::vector<ReadPart> expected;
+  std::vector<Interval> expected;
 };
 
 } // namespace
 
 TEST_CASE("DriverMap resolveRead", "[DriverMap]") {
   std::vector<ReadCase> const cases = {
-      {"from an empty map", {}, {7, 0}, {{{0, 7}, false, {}}}},
-      {"inside a definition",
-       {{{7, 0}, {A}, R}},
-       {5, 2},
-       {{{2, 5}, true, {A}}}},
+      {"from an empty map", {}, {7, 0}, {{{0, 7}, {}}}},
+      {"inside a definition", {{{7, 0}, {A}, R}}, {5, 2}, {{{2, 5}, {A}}}},
       {"covering a definition",
        {{{5, 2}, {A}, R}},
        {7, 0},
-       {{{0, 1}, false, {}}, {{2, 5}, true, {A}}, {{6, 7}, false, {}}}},
+       {{{0, 1}, {}}, {{2, 5}, {A}}, {{6, 7}, {}}}},
       {"overlapping the bottom of a definition",
        {{{5, 2}, {A}, R}},
        {7, 4},
-       {{{4, 5}, true, {A}}, {{6, 7}, false, {}}}},
+       {{{4, 5}, {A}}, {{6, 7}, {}}}},
       {"overlapping the top of a definition",
        {{{5, 2}, {A}, R}},
        {3, 0},
-       {{{0, 1}, false, {}}, {{2, 3}, true, {A}}}},
+       {{{0, 1}, {}}, {{2, 3}, {A}}}},
       {"disjoint from a definition",
        {{{7, 4}, {A}, R}},
        {3, 0},
-       {{{0, 3}, false, {}}}},
+       {{{0, 3}, {}}}},
       {"spanning several definitions",
        {{{1, 0}, {A}, R}, {{3, 2}, {B}, R}, {{7, 6}, {C}, R}},
        {7, 0},
-       {{{0, 1}, true, {A}},
-        {{2, 3}, true, {B}},
-        {{4, 5}, false, {}},
-        {{6, 7}, true, {C}}}},
+       {{{0, 1}, {A}}, {{2, 3}, {B}}, {{4, 5}, {}}, {{6, 7}, {C}}}},
       {"with ascending bounds",
        {{{5, 2}, {A}, R}},
        {0, 3},
-       {{{0, 1}, false, {}}, {{2, 3}, true, {A}}}},
+       {{{0, 1}, {}}, {{2, 3}, {A}}}},
   };
 
   for (auto const &c : cases) {
@@ -372,18 +351,14 @@ TEST_CASE("DriverMap resolveRead", "[DriverMap]") {
       for (auto const &write : c.existing) {
         fixture.apply(map, write);
       }
-      std::vector<ReadPart> parts;
+      std::vector<Interval> parts;
       map.resolveRead(
           DriverBitRange(c.read.first, c.read.second),
           [&](DriverBitRange bounds, DriverList const &list) {
-            Ids ids;
-            for (auto const &driver : list) {
-              ids.insert(fixture.toId(driver.node));
-            }
-            parts.push_back({bounds.toPair(), true, ids});
+            parts.push_back({bounds.toPair(), fixture.toIds(list)});
           },
           [&](DriverBitRange bounds) {
-            parts.push_back({bounds.toPair(), false, {}});
+            parts.push_back({bounds.toPair(), {}});
           });
       CHECK(parts == c.expected);
     }
