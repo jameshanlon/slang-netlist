@@ -6,15 +6,126 @@
 #include "common/Utilities.hpp"
 #include "netlist/Debug.hpp"
 
+#include "slang/analysis/DataFlowAnalysis.h"
 #include "slang/analysis/ValueDriver.h"
+#include "slang/ast/ASTVisitor.h"
 #include "slang/ast/ValuePath.h"
 #include "slang/ast/expressions/MiscExpressions.h"
 #include "slang/ast/expressions/OperatorExpressions.h"
+#include "slang/ast/expressions/SelectExpressions.h"
+#include "slang/ast/symbols/ClassSymbols.h"
 #include "slang/util/SmallVector.h"
 
 namespace slang::netlist {
 
 namespace {
+
+/// Visits the value paths an expression reads, mirroring slang's
+/// `ValuePath::visitPaths`, but skips operands that are never evaluated: the
+/// dead arm of a conditional with a constant condition, and the right operand
+/// of a logical operator whose constant left operand decides the result.
+struct LivePathVisitor {
+  ast::EvalContext &evalCtx;
+  function_ref<void(ast::ValuePath const &)> callback;
+
+  template <typename T>
+    requires(std::is_base_of_v<ast::Expression, T> &&
+             !analysis::detail::IsSelectExpr<T>)
+  void visit(T const &expr) {
+    if constexpr (std::is_same_v<T, ast::Expression>) {
+      expr.visit(*this);
+    } else if constexpr (requires { expr.visitExprs(*this); }) {
+      expr.visitExprs(*this);
+    }
+  }
+
+  template <typename T>
+    requires(analysis::detail::IsSelectExpr<T>)
+  void visit(T const &expr) {
+    ast::ValuePath path(expr, evalCtx);
+    callback(path);
+    for (auto const &elem : path) {
+      switch (elem.kind) {
+      case ast::ExpressionKind::NamedValue:
+      case ast::ExpressionKind::HierarchicalValue:
+        break;
+      case ast::ExpressionKind::ElementSelect:
+        visit(elem.as<ast::ElementSelectExpression>().selector());
+        break;
+      case ast::ExpressionKind::RangeSelect: {
+        auto const &rs = elem.as<ast::RangeSelectExpression>();
+        visit(rs.left());
+        visit(rs.right());
+        break;
+      }
+      case ast::ExpressionKind::MemberAccess: {
+        // A static class property ends the path, but its value may still
+        // contain selectors.
+        auto const &mae = elem.as<ast::MemberAccessExpression>();
+        if (mae.member.kind == ast::SymbolKind::ClassProperty &&
+            mae.member.as<ast::ClassPropertySymbol>().lifetime ==
+                ast::VariableLifetime::Static) {
+          visit(mae.value());
+        }
+        break;
+      }
+      default:
+        visit(elem);
+        break;
+      }
+    }
+  }
+
+  void visit(ast::ConditionalExpression const &expr) {
+    for (auto const &cond : expr.conditions) {
+      visit(*cond.expr);
+    }
+    if (auto const *known = expr.knownSide()) {
+      visit(*known);
+    } else {
+      visit(expr.left());
+      visit(expr.right());
+    }
+  }
+
+  void visit(ast::BinaryExpression const &expr) {
+    visit(expr.left());
+    if (!shortCircuits(expr)) {
+      visit(expr.right());
+    }
+  }
+
+  void visit(ast::Pattern const &) {}
+  void visit(ast::TimingControl const &) {}
+  void visit(ast::Constraint const &) {}
+  void visit(ast::AssertionExpr const &) {}
+
+private:
+  /// Whether the left operand of @p expr is constant and alone decides the
+  /// result, so the right operand is never evaluated.
+  auto shortCircuits(ast::BinaryExpression const &expr) -> bool {
+    if (!ast::OpInfo::isShortCircuit(expr.op)) {
+      return false;
+    }
+    // A throwaway context keeps the failures of non-constant operands out of
+    // the caller's diagnostics.
+    ast::EvalContext probe(evalCtx.astCtx);
+    auto value = expr.left().eval(probe);
+    if (!value) {
+      return false;
+    }
+    return expr.op == ast::BinaryOperator::LogicalOr ? value.isTrue()
+                                                     : value.isFalse();
+  }
+};
+
+/// Invokes @p callback for each value path that @p expr reads when it is
+/// evaluated.
+void visitLivePaths(ast::Expression const &expr, ast::EvalContext &evalCtx,
+                    function_ref<void(ast::ValuePath const &)> callback) {
+  LivePathVisitor visitor{evalCtx, callback};
+  expr.visit(visitor);
+}
 
 /// Append the bit-offset cuts implied by @p expr's structure to
 /// @p cuts. LSP-shaped operands also contribute any cuts already
@@ -260,41 +371,38 @@ void PortConnectionHandler::handlePortConnectionLegacy(
   DEBUG_PRINT("Port {} has {} nodes\n", port.name, portNodes.size());
 
   // Visit all LSPs in the connection expression.
-  ast::ValuePath::visitPaths(
-      expr, evalCtx, [&](const ast::ValuePath &path) -> void {
-        if (path.empty() || !path.lsp) {
-          return;
-        }
-        auto const *rootSymbol = path.rootSymbol();
-        if (rootSymbol == nullptr) {
-          return;
-        }
-        auto const &symbol = *rootSymbol;
-        auto const &lsp = *path.lsp;
+  visitLivePaths(expr, evalCtx, [&](const ast::ValuePath &path) -> void {
+    if (path.empty() || !path.lsp) {
+      return;
+    }
+    auto const *rootSymbol = path.rootSymbol();
+    if (rootSymbol == nullptr) {
+      return;
+    }
+    auto const &symbol = *rootSymbol;
+    auto const &lsp = *path.lsp;
 
-        DEBUG_PRINT(
-            "Resolved LSP in port connection expression: {} {} "
-            "bounds={}, loc={}\n",
-            toString(symbol.kind), symbol.name, toString(path.lspBounds),
-            Utilities::locationStr(builder.compilation, symbol.location));
+    DEBUG_PRINT("Resolved LSP in port connection expression: {} {} "
+                "bounds={}, loc={}\n",
+                toString(symbol.kind), symbol.name, toString(path.lspBounds),
+                Utilities::locationStr(builder.compilation, symbol.location));
 
-        for (auto *node : portNodes) {
-          auto driverBounds = DriverBitRange(path.lspBounds);
-          if (isOutput) {
-            // If lvalue, then the port defines symbol with bounds.
-            // FIXME: *Merge* the driver — there is currently no way to
-            // tell what bounds the LSP occupies within the port type and
-            // to drive appropriately.
-            builder.mergeDrivers(symbol, driverBounds,
-                                 {DriverInfo(node, &lsp)});
-            builder.hookupOutputPort(symbol, driverBounds,
-                                     {DriverInfo(node, nullptr)});
-          } else {
-            // If rvalue, then the port is driven by symbol with bounds.
-            builder.addRvalue(evalCtx, symbol, lsp, driverBounds, node);
-          }
-        }
-      });
+    for (auto *node : portNodes) {
+      auto driverBounds = DriverBitRange(path.lspBounds);
+      if (isOutput) {
+        // If lvalue, then the port defines symbol with bounds.
+        // FIXME: *Merge* the driver — there is currently no way to
+        // tell what bounds the LSP occupies within the port type and
+        // to drive appropriately.
+        builder.mergeDrivers(symbol, driverBounds, {DriverInfo(node, &lsp)});
+        builder.hookupOutputPort(symbol, driverBounds,
+                                 {DriverInfo(node, nullptr)});
+      } else {
+        // If rvalue, then the port is driven by symbol with bounds.
+        builder.addRvalue(evalCtx, symbol, lsp, driverBounds, node);
+      }
+    }
+  });
 }
 
 auto PortConnectionHandler::buildPortSliceList(ast::PortSymbol const &symbol)
@@ -422,20 +530,19 @@ void PortConnectionHandler::drivePortSegment(Segment const &seg, bool isOutput,
       // A non-constant select reaches here only as an input actual: slang
       // requires the selects of an output or inout connection to be
       // constant.
-      ast::ValuePath::visitPaths(
-          *src.opaqueExpr, evalCtx, [&](const ast::ValuePath &path) {
-            if (path.empty() || !path.lsp) {
-              return;
-            }
-            auto const *root = path.rootSymbol();
-            if (root == nullptr) {
-              return;
-            }
-            for (auto *portNode : portNodes) {
-              builder.addRvalue(evalCtx, *root, *path.lsp,
-                                DriverBitRange(path.lspBounds), portNode);
-            }
-          });
+      visitLivePaths(*src.opaqueExpr, evalCtx, [&](const ast::ValuePath &path) {
+        if (path.empty() || !path.lsp) {
+          return;
+        }
+        auto const *root = path.rootSymbol();
+        if (root == nullptr) {
+          return;
+        }
+        for (auto *portNode : portNodes) {
+          builder.addRvalue(evalCtx, *root, *path.lsp,
+                            DriverBitRange(path.lspBounds), portNode);
+        }
+      });
       break;
     }
     case BitSliceSource::Kind::Padding:
