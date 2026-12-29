@@ -621,3 +621,16 @@ endmodule
   CHECK(findOperation(test.graph, OperationKind::Conditional) == nullptr);
   CHECK(hasOperation(test.graph, OperationKind::BitwiseAnd));
 }
+
+TEST_CASE("Bitwise operators are not split under expansion", "[Operation]") {
+  auto const &tree = R"(
+module m(input logic [3:0] a, output logic [3:0] y);
+  assign y = a & 4'b0011;
+endmodule
+)";
+  const NetlistTest test(tree, expandOpts());
+  CHECK(countOperations(test.graph) == 1);
+  CHECK(std::ranges::count_if(test.graph, [](auto const &node) {
+          return node->kind == NodeKind::Assignment;
+        }) == 1);
+}
