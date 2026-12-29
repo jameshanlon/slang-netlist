@@ -9,8 +9,8 @@ namespace slang::netlist {
 /// Caller-supplied options that tune how the netlist graph is built.
 struct BuilderOptions {
   /// When true (default), decompose concatenations, replications,
-  /// conversions, bitwise operators, and equal-width conditional operators
-  /// so that bit-level dependencies between assignment LHS and RHS (and across
+  /// conversions, and equal-width conditional operators so that
+  /// bit-level dependencies between assignment LHS and RHS (and across
   /// port connections) are preserved. When false, each LSP on one side
   /// of an assignment fans into every LSP on the other side, matching
   /// the behaviour of releases before bit-aligned resolution landed.
@@ -25,10 +25,9 @@ struct BuilderOptions {
   /// When true, expand binary, unary and conditional operators on the
   /// right-hand side of an assignment into Operation nodes upstream of
   /// the segment's Assignment node, so that traced paths name the
-  /// operators they pass through. Bitwise operators in assignments are then
-  /// expanded whole rather than resolved bit by bit. When false (default),
-  /// those expressions stay opaque and their references fan into the Assignment
-  /// directly.
+  /// operators they pass through. When false (default), those
+  /// expressions stay opaque and their references fan into the
+  /// Assignment directly.
   bool expandOperations = false;
 
   /// When true (default), dispatch deferred DFA work items in parallel

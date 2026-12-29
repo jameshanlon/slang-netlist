@@ -166,8 +166,7 @@ NB_MODULE(pyslang_netlist, m) {
           "within a segment). "
           "Set `expand_operations=True` to expand binary, unary and "
           "conditional operators on the right-hand side of an assignment "
-          "into `Operation` nodes (off by default). Bitwise operators in "
-          "assignments are then not resolved bit by bit.")
+          "into `Operation` nodes (off by default).")
       .def(
           "get_drivers",
           [](const netlist::NetlistGraph &self, netlist::NetlistNode &node) {
