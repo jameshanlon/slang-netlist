@@ -468,13 +468,15 @@ auto main(int argc, char **argv) -> int {
     }
   };
 
-  QueryFilters const filters{.scopes = scopeFilters, .names = nameFilters};
+  QueryFilters const filters{.scopes = std::move(scopeFilters),
+                             .names = std::move(nameFilters)};
 
   // Emit rows of a node-listing query.
-  auto emitNodeRows = [&](std::vector<NodeRow> const &rows) {
+  auto emitNodeRows = [&](std::vector<NodeRow> rows) {
     auto table = Utilities::Table{};
-    for (auto const &row : rows) {
-      table.push_back(Utilities::Row{row.name, row.location});
+    for (auto &row : rows) {
+      table.push_back(
+          Utilities::Row{std::move(row.name), std::move(row.location)});
     }
     emitTable({"Name", "Location"}, table);
   };
@@ -831,9 +833,10 @@ auto main(int argc, char **argv) -> int {
       auto rows = require(query.sensitivity(*sensitivityName, filters),
                           *sensitivityName);
       auto table = Utilities::Table{};
-      for (auto const &row : rows) {
-        table.push_back(Utilities::Row{
-            row.name, std::string(ast::toString(row.edge)), row.location});
+      for (auto &row : rows) {
+        table.push_back(Utilities::Row{std::move(row.name),
+                                       std::string(ast::toString(row.edge)),
+                                       std::move(row.location)});
       }
       emitTable({"Name", "Edge", "Location"}, table);
       printStats();
@@ -845,8 +848,9 @@ auto main(int argc, char **argv) -> int {
       auto rows = require(query.constantDrivers(*constantDriversName),
                           *constantDriversName);
       auto table = Utilities::Table{};
-      for (auto const &row : rows) {
-        table.push_back(Utilities::Row{row.value, row.location});
+      for (auto &row : rows) {
+        table.push_back(
+            Utilities::Row{std::move(row.value), std::move(row.location)});
       }
       emitTable({"Value", "Location"}, table);
       printStats();
@@ -858,9 +862,10 @@ auto main(int argc, char **argv) -> int {
       auto spec = NodeSpec::parse(*driversName);
       auto rows = require(query.drivers(spec), spec.path);
       auto table = Utilities::Table{};
-      for (auto const &row : rows) {
-        table.push_back(Utilities::Row{toString(row.bounds), row.description,
-                                       row.location});
+      for (auto &row : rows) {
+        table.push_back(Utilities::Row{toString(row.bounds),
+                                       std::move(row.description),
+                                       std::move(row.location)});
       }
       emitTable({"Bits", "Driver", "Location"}, table);
       printStats();

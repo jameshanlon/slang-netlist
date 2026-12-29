@@ -74,14 +74,6 @@ struct DriverRow {
   std::string location;
 };
 
-/// Human-readable description of an operator node: its symbol and kind,
-/// followed by the signedness and width of its result.
-[[nodiscard]] auto describeOperation(Operation const &op) -> std::string;
-
-/// Human-readable description of a node, naming its kind and, where it has
-/// one, its hierarchical path or value.
-[[nodiscard]] auto describeNode(NetlistNode const &node) -> std::string;
-
 /// Queries over a netlist that return structured rows.
 ///
 /// Single-node queries return nullopt if the named node does not exist.
@@ -133,11 +125,6 @@ public:
 
 private:
   NetlistGraph const &graph;
-
-  [[nodiscard]] auto locationOf(NetlistNode const &node) const -> std::string;
-  [[nodiscard]] auto nodeRows(std::vector<NetlistNode *> const &nodes,
-                              QueryFilters const &filters) const
-      -> std::vector<NodeRow>;
 };
 
 } // namespace slang::netlist

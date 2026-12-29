@@ -2,6 +2,7 @@
 
 #include <atomic>
 #include <cstddef>
+#include <fmt/format.h>
 #include <iterator>
 
 std::atomic<size_t> slang::netlist::NetlistNode::nextID{1};
@@ -89,6 +90,40 @@ auto operationKindFromString(std::string_view str)
     }
   }
   return std::nullopt;
+}
+
+auto describeOperation(Operation const &op) -> std::string {
+  return fmt::format("{} ({}, {} {}-bit)", toSymbol(op.op), toString(op.op),
+                     op.isSigned ? "signed" : "unsigned", op.width);
+}
+
+auto describeNode(NetlistNode const &node) -> std::string {
+  switch (node.kind) {
+  case NodeKind::Port: {
+    auto const &port = node.as<Port>();
+    auto const *dir =
+        port.isInput() ? "input" : (port.isOutput() ? "output" : "inout");
+    return fmt::format("{} port {}", dir, port.hierarchicalPath);
+  }
+  case NodeKind::Variable:
+    return fmt::format("variable {}", node.as<Variable>().hierarchicalPath);
+  case NodeKind::State:
+    return fmt::format("register {}", node.as<State>().hierarchicalPath);
+  case NodeKind::Constant:
+    return fmt::format("constant {}", node.as<Constant>().value.toString());
+  case NodeKind::Assignment:
+    return "assignment";
+  case NodeKind::Conditional:
+    return "conditional";
+  case NodeKind::Case:
+    return "case";
+  case NodeKind::Operation:
+    return fmt::format("operation {}", describeOperation(node.as<Operation>()));
+  case NodeKind::Merge:
+    return "merge";
+  default:
+    return "unknown";
+  }
 }
 
 } // namespace slang::netlist

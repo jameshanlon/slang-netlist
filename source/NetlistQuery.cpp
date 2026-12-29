@@ -4,7 +4,6 @@
 
 #include <algorithm>
 #include <charconv>
-#include <fmt/format.h>
 
 namespace slang::netlist {
 
@@ -18,6 +17,25 @@ auto parseInt(std::string_view text) -> std::optional<int32_t> {
     return std::nullopt;
   }
   return value;
+}
+
+auto locationOf(NetlistGraph const &graph, NetlistNode const &node)
+    -> std::string {
+  auto loc = node.getLocation();
+  return loc ? loc->toString(graph.fileTable) : std::string();
+}
+
+/// Rows for the named nodes in @p nodes that pass @p filters.
+auto nodeRows(NetlistGraph const &graph, auto &&nodes,
+              QueryFilters const &filters) -> std::vector<NodeRow> {
+  std::vector<NodeRow> rows;
+  for (auto const &node : nodes) {
+    auto path = node->getHierarchicalPath();
+    if (path && filters.matches(*path)) {
+      rows.push_back({&*node, std::string(*path), locationOf(graph, *node)});
+    }
+  }
+  return rows;
 }
 
 } // namespace
@@ -34,15 +52,9 @@ auto NodeSpec::parse(std::string_view spec) -> NodeSpec {
   auto inner = spec.substr(open + 1, spec.size() - open - 2);
   auto path = std::string(spec.substr(0, open));
   auto colon = inner.find(':');
-  if (colon == std::string_view::npos) {
-    auto bit = parseInt(inner);
-    if (!bit) {
-      return whole;
-    }
-    return {path, DriverBitRange{*bit, *bit}};
-  }
   auto hi = parseInt(inner.substr(0, colon));
-  auto lo = parseInt(inner.substr(colon + 1));
+  auto lo =
+      colon == std::string_view::npos ? hi : parseInt(inner.substr(colon + 1));
   if (!hi || !lo) {
     return whole;
   }
@@ -66,77 +78,21 @@ auto QueryFilters::matches(std::string_view path) const -> bool {
   return true;
 }
 
-auto describeOperation(Operation const &op) -> std::string {
-  return fmt::format("{} ({}, {} {}-bit)", toSymbol(op.op), toString(op.op),
-                     op.isSigned ? "signed" : "unsigned", op.width);
-}
-
-auto describeNode(NetlistNode const &node) -> std::string {
-  switch (node.kind) {
-  case NodeKind::Port: {
-    auto const &port = node.as<Port>();
-    auto const *dir =
-        port.isInput() ? "input" : (port.isOutput() ? "output" : "inout");
-    return fmt::format("{} port {}", dir, port.hierarchicalPath);
-  }
-  case NodeKind::Variable:
-    return fmt::format("variable {}", node.as<Variable>().hierarchicalPath);
-  case NodeKind::State:
-    return fmt::format("register {}", node.as<State>().hierarchicalPath);
-  case NodeKind::Constant:
-    return fmt::format("constant {}", node.as<Constant>().value.toString());
-  case NodeKind::Assignment:
-    return "assignment";
-  case NodeKind::Conditional:
-    return "conditional";
-  case NodeKind::Case:
-    return "case";
-  case NodeKind::Operation:
-    return fmt::format("operation {}", describeOperation(node.as<Operation>()));
-  case NodeKind::Merge:
-    return "merge";
-  default:
-    return "unknown";
-  }
-}
-
-auto NetlistQuery::locationOf(NetlistNode const &node) const -> std::string {
-  auto loc = node.getLocation();
-  return loc ? loc->toString(graph.fileTable) : std::string();
-}
-
-auto NetlistQuery::nodeRows(std::vector<NetlistNode *> const &nodes,
-                            QueryFilters const &filters) const
-    -> std::vector<NodeRow> {
-  std::vector<NodeRow> rows;
-  for (auto const *node : nodes) {
-    auto path = node->getHierarchicalPath();
-    if (path && filters.matches(*path)) {
-      rows.push_back({node, std::string(*path), locationOf(*node)});
-    }
-  }
-  return rows;
-}
-
 auto NetlistQuery::registers(QueryFilters const &filters) const
     -> std::vector<NodeRow> {
-  std::vector<NetlistNode *> nodes;
-  for (auto const &node : graph.filterNodes(NodeKind::State)) {
-    nodes.push_back(node.get());
-  }
-  return nodeRows(nodes, filters);
+  return nodeRows(graph, graph.filterNodes(NodeKind::State), filters);
 }
 
 auto NetlistQuery::find(std::string_view pattern,
                         QueryFilters const &filters) const
     -> std::vector<NodeRow> {
-  return nodeRows(graph.findNodes(pattern), filters);
+  return nodeRows(graph, graph.findNodes(pattern), filters);
 }
 
 auto NetlistQuery::findRegex(std::string_view pattern,
                              QueryFilters const &filters) const
     -> std::vector<NodeRow> {
-  return nodeRows(graph.findNodesRegex(pattern), filters);
+  return nodeRows(graph, graph.findNodesRegex(pattern), filters);
 }
 
 auto NetlistQuery::fanOut(std::string_view name,
@@ -146,7 +102,7 @@ auto NetlistQuery::fanOut(std::string_view name,
   if (node == nullptr) {
     return std::nullopt;
   }
-  return nodeRows(graph.getCombFanOut(*node), filters);
+  return nodeRows(graph, graph.getCombFanOut(*node), filters);
 }
 
 auto NetlistQuery::fanIn(std::string_view name,
@@ -156,7 +112,7 @@ auto NetlistQuery::fanIn(std::string_view name,
   if (node == nullptr) {
     return std::nullopt;
   }
-  return nodeRows(graph.getCombFanIn(*node), filters);
+  return nodeRows(graph, graph.getCombFanIn(*node), filters);
 }
 
 auto NetlistQuery::sensitivity(std::string_view name,
@@ -181,7 +137,7 @@ auto NetlistQuery::sensitivity(std::string_view name,
       continue;
     }
     rows.push_back({src.source, std::string(path.value_or("(unnamed)")),
-                    src.edgeKind, locationOf(*src.source)});
+                    src.edgeKind, locationOf(graph, *src.source)});
   }
   return rows;
 }
@@ -195,7 +151,7 @@ auto NetlistQuery::constantDrivers(std::string_view name) const
   std::vector<ConstantRow> rows;
   for (auto const *constant : graph.getConstantDrivers(*node)) {
     rows.push_back({constant, constant->as<Constant>().value.toString(),
-                    locationOf(*constant)});
+                    locationOf(graph, *constant)});
   }
   return rows;
 }
@@ -210,7 +166,7 @@ auto NetlistQuery::drivers(NodeSpec const &spec) const
   std::vector<DriverRow> rows;
   for (auto const &bd : bitDrivers) {
     rows.push_back({bd.bounds, bd.driver, describeNode(*bd.driver),
-                    locationOf(*bd.driver)});
+                    locationOf(graph, *bd.driver)});
   }
   return rows;
 }
