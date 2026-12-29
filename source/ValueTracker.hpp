@@ -34,14 +34,18 @@ public:
   void addDrivers(ast::ValueSymbol const &symbol, DriverBitRange bounds,
                   DriverList const &driverList, DriverUpdate mode);
 
-  /// Invoke @p fn once per driver interval of @p symbol that overlaps @p
-  /// bounds, with the interval's own bounds and its driver list.
-  template <typename F>
-  void forEachDriverInterval(ast::ValueSymbol const &symbol,
-                             DriverBitRange bounds, F &&fn) const {
-    slots.cvisit(&symbol, [&](const auto &pair) {
-      pair.second->drivers.forEachInterval(bounds, fn);
+  /// Resolve a read of @p bounds of @p symbol against its drivers, as for
+  /// DriverMap::resolveRead. The whole read is undriven if the symbol has no
+  /// drivers.
+  template <typename D, typename U>
+  void resolveRead(ast::ValueSymbol const &symbol, DriverBitRange bounds,
+                   D &&onDriven, U &&onUndriven) const {
+    bool found = slots.cvisit(&symbol, [&](const auto &pair) {
+      pair.second->drivers.resolveRead(bounds, onDriven, onUndriven);
     });
+    if (!found) {
+      onUndriven(bounds);
+    }
   }
 };
 

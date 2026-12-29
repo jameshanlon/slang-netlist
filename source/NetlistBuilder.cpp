@@ -276,10 +276,11 @@ auto NetlistBuilder::resolveInterfaceRef(ast::EvalContext &evalCtx,
 void NetlistBuilder::addDriversToNode(DriverList const &drivers,
                                       NetlistNode &node,
                                       SymbolReference const *symbol,
-                                      DriverBitRange bounds) {
+                                      DriverBitRange bounds,
+                                      ast::EdgeKind edgeKind) {
   for (auto driver : drivers) {
     if (driver.node != nullptr) {
-      addDependency(*driver.node, node, symbol, bounds);
+      addDependency(*driver.node, node, symbol, bounds, edgeKind);
     }
   }
 }
