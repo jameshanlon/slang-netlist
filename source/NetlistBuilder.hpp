@@ -175,9 +175,9 @@ private:
                                 analysis::ValueDriver const &driver)
       -> std::string;
 
-  /// One clock named by an event list: the signal, the longest static
+  /// One signal read by an event list: the signal, the longest static
   /// prefix expression selecting it, the bit range that prefix covers,
-  /// and the edge kind.
+  /// and the edge kind, which is `None` for an `iff` condition.
   struct SensitivityEntry {
     ast::ValueSymbol const *signal;
     ast::Expression const *lsp;
@@ -191,9 +191,9 @@ private:
     /// registered rather than combinational.
     bool isSequential{false};
 
-    /// The clocks the event list names. An edge-triggered block has none
-    /// of these if its event expressions select no signal.
-    SmallVector<SensitivityEntry> clocks;
+    /// The signals the event list reads: each clock with its edge, and each
+    /// signal an `iff` condition reads with no edge.
+    SmallVector<SensitivityEntry> signals;
   };
 
   /// Collect a procedural block's sensitivity. Combinational for a block
@@ -293,7 +293,7 @@ private:
 
   /// Merge procedural drivers into the central tracker. A sequential
   /// @p sensitivity gives each driven range a State node, with data edges
-  /// from the drivers and a clock edge per sensitivity entry.
+  /// from the drivers and an edge per sensitivity entry.
   void mergeDrivers(DataFlowAnalysis &dfa, Sensitivity const &sensitivity);
 };
 
