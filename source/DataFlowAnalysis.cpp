@@ -101,54 +101,39 @@ void DataFlowAnalysis::handleRvalue(ast::ValueSymbol const &symbol,
   DEBUG_PRINT("Handle R-value: {}{}\n", symbol.name, toString(bounds));
   auto &currState = getState();
 
-  auto symbolSlot = slots.find(symbol);
-
-  if (!symbolSlot.has_value() ||
-      *symbolSlot >= getState().valueDrivers.size()) {
-    // No definitions for this symbol yet, so nothing to do.
-    DEBUG_PRINT("No definitions for symbol {}, adding to pending list.\n",
-                symbol.name);
-    auto *node = currState.node != nullptr ? currState.node : externalNode;
-    builder.addRvalue(getEvalContext(), symbol, lsp, bounds, node);
-    return;
-  }
-
-  auto const &definitions = currState.valueDrivers[*symbolSlot];
-
-  // If there is no current control flow node (eg. inside a conditional with
-  // constant conditions), we cannot add edges directly. Fall back to the
-  // pending R-value list, which will be resolved after all drivers are visited.
+  // Without a control flow node (eg. inside a conditional with constant
+  // conditions), edges cannot be added directly, so the whole read is
+  // resolved once all drivers have been visited.
   if (currState.node == nullptr) {
     builder.addRvalue(getEvalContext(), symbol, lsp, bounds, externalNode);
     return;
   }
 
-  // Hoist the SymbolReference construction out of the per-interval loop; it
-  // depends only on the symbol and is otherwise a hot source of repeated
-  // hierarchicalPath/FileTable work during DFA.
-  auto symbolRef = builder.toSymbolRef(symbol);
+  static DriverMap const noDefinitions;
+  auto symbolSlot = slots.find(symbol);
+  auto const &definitions =
+      symbolSlot && *symbolSlot < currState.valueDrivers.size()
+          ? currState.valueDrivers[*symbolSlot]
+          : noDefinitions;
 
-  // Every definition that overlaps the R-value drives the bits they share.
-  // The gaps between them are defined outside this procedural block, so they
-  // are resolved once all drivers have been visited.
-  auto addPending = [&](int32_t lower, int32_t upper) {
-    builder.addRvalue(getEvalContext(), symbol, lsp, {lower, upper},
-                      currState.node);
-  };
-  auto next = bounds.lower();
-  definitions.forEachInterval(
-      bounds, [&](DriverBitRange defBounds, DriverList const &drivers) {
-        auto overlap = bounds.intersection(defBounds);
-        SLANG_ASSERT(overlap.has_value());
-        builder.addDriversToNode(drivers, *currState.node, symbolRef, *overlap);
-        if (overlap->lower() > next) {
-          addPending(next, overlap->lower() - 1);
+  // Building a symbol reference is costly, so it is left until a definition
+  // needs one.
+  SymbolReference const *symbolRef = nullptr;
+
+  // Definitions in this block drive the bits they cover. The rest are
+  // defined outside it, so they are resolved once all drivers have been
+  // visited.
+  definitions.resolveRead(
+      bounds,
+      [&](DriverBitRange overlap, DriverList const &drivers) {
+        if (symbolRef == nullptr) {
+          symbolRef = builder.toSymbolRef(symbol);
         }
-        next = overlap->upper() + 1;
+        builder.addDriversToNode(drivers, *currState.node, symbolRef, overlap);
+      },
+      [&](DriverBitRange gap) {
+        builder.addRvalue(getEvalContext(), symbol, lsp, gap, currState.node);
       });
-  if (next <= bounds.upper()) {
-    addPending(next, bounds.upper());
-  }
 }
 
 void DataFlowAnalysis::finalize() { processNonBlockingLvalues(); }

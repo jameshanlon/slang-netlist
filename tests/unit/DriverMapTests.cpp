@@ -69,6 +69,14 @@ struct Fixture {
     return -1;
   }
 
+  auto toIds(DriverList const &list) const -> Ids {
+    Ids ids;
+    for (auto const &driver : list) {
+      ids.insert(toId(driver.node));
+    }
+    return ids;
+  }
+
   void apply(DriverMap &map, Write const &write) {
     map.addDrivers(DriverBitRange(write.range.first, write.range.second),
                    toList(write.drivers), write.mode);
@@ -79,10 +87,7 @@ struct Fixture {
   auto snapshot(DriverMap const &map) const -> std::vector<Interval> {
     std::vector<Interval> result;
     map.forEachInterval([&](DriverBitRange bounds, DriverList const &list) {
-      Ids ids;
-      for (auto const &driver : list) {
-        ids.insert(toId(driver.node));
-      }
+      auto ids = toIds(list);
       if (!result.empty() &&
           result.back().bounds.second + 1 == bounds.lower() &&
           result.back().drivers == ids) {
@@ -296,4 +301,66 @@ TEST_CASE("DriverMap merge into an empty map copies the other", "[DriverMap]") {
   map.merge(other);
   fixture.apply(other, {{3, 0}, {B}, R});
   CHECK(fixture.snapshot(map) == std::vector<Interval>{{{0, 7}, {A}}});
+}
+
+namespace {
+
+struct ReadCase {
+  char const *name;
+  std::vector<Write> existing;
+  std::pair<int32_t, int32_t> read;
+  std::vector<Interval> expected;
+};
+
+} // namespace
+
+TEST_CASE("DriverMap resolveRead", "[DriverMap]") {
+  std::vector<ReadCase> const cases = {
+      {"from an empty map", {}, {7, 0}, {{{0, 7}, {}}}},
+      {"inside a definition", {{{7, 0}, {A}, R}}, {5, 2}, {{{2, 5}, {A}}}},
+      {"covering a definition",
+       {{{5, 2}, {A}, R}},
+       {7, 0},
+       {{{0, 1}, {}}, {{2, 5}, {A}}, {{6, 7}, {}}}},
+      {"overlapping the bottom of a definition",
+       {{{5, 2}, {A}, R}},
+       {7, 4},
+       {{{4, 5}, {A}}, {{6, 7}, {}}}},
+      {"overlapping the top of a definition",
+       {{{5, 2}, {A}, R}},
+       {3, 0},
+       {{{0, 1}, {}}, {{2, 3}, {A}}}},
+      {"disjoint from a definition",
+       {{{7, 4}, {A}, R}},
+       {3, 0},
+       {{{0, 3}, {}}}},
+      {"spanning several definitions",
+       {{{1, 0}, {A}, R}, {{3, 2}, {B}, R}, {{7, 6}, {C}, R}},
+       {7, 0},
+       {{{0, 1}, {A}}, {{2, 3}, {B}}, {{4, 5}, {}}, {{6, 7}, {C}}}},
+      {"with ascending bounds",
+       {{{5, 2}, {A}, R}},
+       {0, 3},
+       {{{0, 1}, {}}, {{2, 3}, {A}}}},
+  };
+
+  for (auto const &c : cases) {
+    DYNAMIC_SECTION(c.name) {
+      Fixture fixture;
+      DriverMap map;
+      for (auto const &write : c.existing) {
+        fixture.apply(map, write);
+      }
+      std::vector<Interval> parts;
+      map.resolveRead(
+          DriverBitRange(c.read.first, c.read.second),
+          [&](DriverBitRange bounds, DriverList const &list) {
+            parts.push_back({bounds.toPair(), fixture.toIds(list)});
+          },
+          [&](DriverBitRange bounds) {
+            parts.push_back({bounds.toPair(), {}});
+          });
+      CHECK(parts == c.expected);
+    }
+  }
 }

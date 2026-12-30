@@ -96,29 +96,17 @@ void PendingRvalueQueue::emitEdgesFor(PendingRvalue const &pending) {
 
   auto symRef = builder.toSymbolRef(*pending.symbol);
 
-  // Walk every driver interval that overlaps the pending range, emitting
-  // an edge per driver annotated with the portion of the driver's range
-  // that the pending R-value actually reads. Resolving reads only this way
-  // keeps the bit ranges exact: a node covering the whole range is itself
-  // recorded as a driver of it, so short-circuiting to one would hide the
-  // blocks that co-drive part of the range. When
-  // the interval map has split a single contiguous driver range into
-  // abutting sub-intervals, multiple emissions collide on the same
-  // (source, target) edge and NetlistEdge::setVariable unions their
-  // bounds back into the original range.
-  builder.drivers.forEachDriverInterval(
+  // Every block has finished, so the bits no driver covers have none.
+  // Resolving only through the driver intervals keeps the bit ranges exact:
+  // a node covering the whole range is itself recorded as a driver of it, so
+  // short-circuiting to one would hide the blocks that co-drive part of it.
+  // Abutting intervals with a common driver emit the same edge, whose bounds
+  // the edge unions back into one range.
+  builder.drivers.resolveRead(
       *pending.symbol, pending.bounds,
-      [&](DriverBitRange intervalBounds, DriverList const &driverList) {
-        auto edgeBounds = intervalBounds.intersection(pending.bounds);
-        if (!edgeBounds.has_value()) {
-          return;
-        }
-        for (auto const &source : driverList) {
-          if (source.node != nullptr) {
-            builder.addDependency(*source.node, *pending.node, symRef,
-                                  *edgeBounds, pending.edgeKind);
-          }
-        }
+      [&](DriverBitRange bounds, DriverList const &driverList) {
+        builder.addDriversToNode(driverList, *pending.node, symRef, bounds,
+                                 pending.edgeKind);
       });
 }
 
