@@ -122,8 +122,12 @@ def main():
         f"--line-filter={json.dumps(line_filter)}",
         "--header-filter=.*",
     ]
-    if args.checks:
-        command.append(f"--checks={args.checks}")
+    # nanobind defines a bare-token macro on the bindings' command line, which
+    # bugprone-macro-parentheses reports at no source line, so the line filter
+    # cannot drop it. The full sweep still runs the check.
+    checks = [args.checks] if args.checks else []
+    checks.append("-bugprone-macro-parentheses")
+    command.append(f"--checks={','.join(checks)}")
     if args.warnings_as_errors:
         command.append(f"--warnings-as-errors={args.warnings_as_errors}")
     command += sorted(units)
