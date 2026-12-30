@@ -258,12 +258,12 @@ node's exactly finds nothing and is dropped; the driver still reaches its
 readers through the driver-interval walk below.
 
 It then iterates over every pending R-value and connects it to its
-driver(s) in the graph. For each pending entry, @c addEdgesFor walks the
-driver intervals that overlap the pending range (via
-@c ValueTracker::forEachDriverInterval)
-and emits an edge per driver, annotated with the precise sub-range the
-R-value actually reads. Reads resolve only this way, which is what keeps
-those sub-ranges exact: a @c State or @c Variable node covering the whole
+driver(s) in the graph. For each pending entry, @c addEdgesFor resolves
+the read against the design-wide driver intervals (via
+@c ValueTracker::resolveRead) and emits an edge per driver, annotated with
+the precise sub-range the R-value actually reads. Reads resolve only this
+way, which is what keeps those sub-ranges exact: a @c State or @c Variable
+node covering the whole
 range is itself recorded as a driver of it, so taking a single edge to such
 a node whenever one existed would hide any block co-driving part of the
 range. When the queue size exceeds
@@ -427,7 +427,11 @@ Reaching definitions are maintained in the @c AnalysisState as
 @c DriverInfo (a netlist node paired with the AST expression that produced
 it). When an R-value reference is encountered, the analysis looks up the
 current reaching definitions for that symbol and adds edges from the defining
-nodes to the current node. When an L-value reference is encountered, the
+nodes to the current node, each annotated with the bits the definition and the
+read share. The bits no definition in the block covers are deferred as pending
+R-values. A read is resolved the same way here and in Phase 4, by
+@c DriverMap::resolveRead, which splits it into the parts each interval covers
+and the parts none does. When an L-value reference is encountered, the
 reaching definitions are updated to record the new definition. Non-blocking
 assignments (@c <=) are deferred and applied at the end of the procedural
 block via @c finalize().

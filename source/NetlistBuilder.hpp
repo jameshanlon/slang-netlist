@@ -212,9 +212,10 @@ private:
   }
 
   /// Add a list of drivers to the target node. Annotate the edges with the
-  /// driven symbol and its bounds.
+  /// driven symbol, its bounds and @p edgeKind.
   void addDriversToNode(DriverList const &drivers, NetlistNode &node,
-                        SymbolReference const *symbol, DriverBitRange bounds);
+                        SymbolReference const *symbol, DriverBitRange bounds,
+                        ast::EdgeKind edgeKind = ast::EdgeKind::None);
 
   /// Merge two nodes by creating a new merge node, creating dependencies from
   /// them to the merge and return a reference to the merge node.

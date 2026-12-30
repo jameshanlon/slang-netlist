@@ -82,6 +82,27 @@ public:
     visitFrom(find(bounds), fn);
   }
 
+  /// Resolve a read of @p bounds against the recorded drivers. In ascending
+  /// order, invoke @p onDriven with each part of the read that an interval
+  /// covers and that interval's drivers, and @p onUndriven with each maximal
+  /// part that no interval covers.
+  template <typename D, typename U>
+  void resolveRead(DriverBitRange bounds, D &&onDriven, U &&onUndriven) const {
+    auto next = bounds.lower();
+    forEachInterval(bounds,
+                    [&](DriverBitRange interval, DriverList const &drivers) {
+                      auto overlap = *bounds.intersection(interval);
+                      if (overlap.lower() > next) {
+                        onUndriven(DriverBitRange{next, overlap.lower() - 1});
+                      }
+                      onDriven(overlap, drivers);
+                      next = overlap.upper() + 1;
+                    });
+    if (next <= bounds.upper()) {
+      onUndriven(DriverBitRange{next, bounds.upper()});
+    }
+  }
+
   /// Invoke @p fn with the bounds and driver list of every interval, in
   /// ascending order.
   template <typename F> void forEachInterval(F &&fn) const {

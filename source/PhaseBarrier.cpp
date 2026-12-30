@@ -239,27 +239,22 @@ void PhaseBarrier::addEdgesFor(PendingRvalue const &pending) {
 
   auto const *symRef = toSymbolRef(*pending.symbol);
 
-  // Add an edge from every driver of each interval overlapping the read,
-  // annotated with the part of the interval that is read. Walking the
-  // drivers keeps the ranges exact: a node covering the whole range is
-  // itself recorded as a driver of it, so stopping at one would hide the
-  // blocks that co-drive part of the range. Where the interval map has
-  // split one driver's range into abutting intervals, the edges for them
-  // are merged back into one.
-  drivers.forEachDriverInterval(
-      *pending.symbol, pending.bounds,
-      [&](DriverBitRange intervalBounds, DriverList const &driverList) {
-        auto edgeBounds = intervalBounds.intersection(pending.bounds);
-        if (!edgeBounds.has_value()) {
-          return;
-        }
-        for (auto const &source : driverList) {
-          if (source.node != nullptr) {
-            graph.addDependency(*source.node, *pending.node, symRef,
-                                *edgeBounds, pending.edgeKind);
-          }
-        }
-      });
+  // Every block has finished, so the bits no driver covers have none.
+  // Resolving only through the driver intervals keeps the bit ranges exact:
+  // a node covering the whole range is itself recorded as a driver of it, so
+  // short-circuiting to one would hide the blocks that co-drive part of it.
+  // Abutting intervals with a common driver emit the same edge, whose bounds
+  // the edge unions back into one range.
+  drivers.resolveRead(*pending.symbol, pending.bounds,
+                      [&](DriverBitRange bounds, DriverList const &driverList) {
+                        for (auto const &source : driverList) {
+                          if (source.node != nullptr) {
+                            graph.addDependency(*source.node, *pending.node,
+                                                symRef, bounds,
+                                                pending.edgeKind);
+                          }
+                        }
+                      });
 }
 
 void PhaseBarrier::resolveVariableHookups() {
