@@ -1,19 +1,19 @@
 #include "netlist/NetlistQuery.hpp"
 
 #include "common/Wildcard.hpp"
+#include "slang/util/String.h"
 
 #include <algorithm>
-#include <charconv>
 
 namespace slang::netlist {
 
 namespace {
 
+/// Parse @p text as a decimal integer, failing unless all of it is consumed.
 auto parseInt(std::string_view text) -> std::optional<int32_t> {
-  int32_t value = 0;
-  auto const *end = text.data() + text.size();
-  auto [ptr, ec] = std::from_chars(text.data(), end, value);
-  if (ec != std::errc{} || ptr != end) {
+  size_t pos = 0;
+  auto value = strToInt(text, &pos);
+  if (!value || pos != text.size()) {
     return std::nullopt;
   }
   return value;
@@ -164,6 +164,7 @@ auto NetlistQuery::drivers(NodeSpec const &spec) const
   auto bitDrivers = spec.range ? graph.getBitDrivers(spec.path, *spec.range)
                                : graph.getBitDrivers(spec.path);
   std::vector<DriverRow> rows;
+  rows.reserve(bitDrivers.size());
   for (auto const &bd : bitDrivers) {
     rows.push_back({bd.bounds, bd.driver, describeNode(*bd.driver),
                     locationOf(graph, *bd.driver)});

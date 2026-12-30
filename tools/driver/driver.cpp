@@ -481,16 +481,6 @@ auto main(int argc, char **argv) -> int {
     emitTable({"Name", "Location"}, table);
   };
 
-  // Unwrap the result of a single-node query, failing if the node is
-  // missing.
-  auto require = [](auto result, std::string_view name) {
-    if (!result) {
-      SLANG_THROW(
-          std::runtime_error(fmt::format("could not find node: {}", name)));
-    }
-    return *std::move(result);
-  };
-
   using Clock = std::chrono::steady_clock;
   std::vector<std::pair<std::string, double>> phaseTimes;
 
@@ -637,6 +627,15 @@ auto main(int argc, char **argv) -> int {
   };
 
   SLANG_TRY {
+    // Unwrap the result of a single-node query, failing if the node is
+    // missing.
+    auto require = [](auto result, std::string_view name) {
+      if (!result) {
+        SLANG_THROW(
+            std::runtime_error(fmt::format("could not find node: {}", name)));
+      }
+      return *std::move(result);
+    };
 
     NetlistGraph graph;
     graphPtr = &graph;
