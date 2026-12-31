@@ -500,103 +500,80 @@ void DataFlowAnalysis::handle(ast::ConditionalStatement const &stmt) {
     return;
   }
 
-  visitPatternConditional(
-      stmt.conditions, [&] { visit(stmt.ifTrue); },
-      [&] {
-        if (stmt.ifFalse != nullptr) {
-          visit(*stmt.ifFalse);
-        }
-      });
+  visitWhole([&] { visitConditions(stmt.conditions); },
+             [&] { visit(stmt.ifTrue); },
+             [&] {
+               if (stmt.ifFalse != nullptr) {
+                 visit(*stmt.ifFalse);
+               }
+             });
 }
 
 void DataFlowAnalysis::handle(ast::ConditionalExpression const &expr) {
   DEBUG_PRINT("ConditionalExpression\n");
 
-  auto guarded = expr.knownSide() == nullptr &&
-                 (hasWrite(expr.left()) || hasWrite(expr.right()));
-  auto *control = guarded ? beginGuard(expr.sourceRange) : nullptr;
-  if (control == nullptr && !hasPattern(expr.conditions)) {
-    visitExpr(expr);
-    return;
-  }
+  auto conditions = [&] { visitConditions(expr.conditions); };
+  auto visitTrue = [&] { visit(expr.left()); };
+  auto visitFalse = [&] { visit(expr.right()); };
 
-  visitPatternConditional(
-      expr.conditions, [&] { visit(expr.left()); },
-      [&] { visit(expr.right()); }, control);
+  if (getState().node != nullptr && expr.knownSide() == nullptr &&
+      armsWrite(expr)) {
+    visitGuarded(expr.sourceRange, conditions, visitTrue, visitFalse);
+  } else if (hasPattern(expr.conditions)) {
+    visitWhole(conditions, visitTrue, visitFalse);
+  } else {
+    visitExpr(expr);
+  }
 }
 
 void DataFlowAnalysis::handle(ast::BinaryExpression const &expr) {
-  auto guarded = ast::OpInfo::isShortCircuit(expr.op) &&
-                 hasWrite(expr.right()) && !tryEvalBool(expr.left());
-  auto *control = guarded ? beginGuard(expr.sourceRange) : nullptr;
-  if (control == nullptr) {
+  if (getState().node == nullptr || !ast::OpInfo::isShortCircuit(expr.op) ||
+      !hasWrite(expr.right()) || tryEvalBool(expr.left())) {
     visitExpr(expr);
     return;
   }
 
+  // The right operand is evaluated on one path and skipped on the other.
+  visitGuarded(
+      expr.sourceRange,
+      [&] {
+        visit(expr.left());
+        unsplit();
+      },
+      [&] { visit(expr.right()); }, [] {});
+}
+
+template <typename CondFn, typename TrueFn, typename FalseFn>
+void DataFlowAnalysis::visitGuarded(SourceRange range, CondFn visitCondition,
+                                    TrueFn visitTrue, FalseFn visitFalse) {
+  auto &control = builder.nodeFactory.createConditional(range);
   auto *enclosing = getState().node;
   auto *enclosingCondition = getState().condition;
-  enterGuardCondition(*control);
-  visit(expr.left());
-  unsplit();
 
-  auto skipped = copyState(getState());
-  enterGuarded(*control, enclosing);
-  visit(expr.right());
-  unsplit();
-
-  // Both paths have left the guard, so neither carries a pending control
-  // into the join.
-  skipped.node = enclosing;
-  skipped.condition = nullptr;
-  getState().condition = nullptr;
-  joinState(getState(), skipped);
-  getState().condition = enclosingCondition;
-}
-
-auto DataFlowAnalysis::beginGuard(SourceRange range) -> NetlistNode * {
-  if (getState().node == nullptr) {
-    return nullptr;
-  }
-  return &builder.nodeFactory.createConditional(range);
-}
-
-void DataFlowAnalysis::enterGuardCondition(NetlistNode &control) {
   // In a branch's condition the pending control is the branching node
   // itself, which does not control what its own condition evaluates.
-  auto &state = getState();
-  if (state.condition == state.node) {
-    state.condition = nullptr;
+  auto *outer = enclosingCondition == enclosing ? nullptr : enclosingCondition;
+  if (outer != nullptr) {
+    builder.addDependency(*outer, control);
   }
-  if (state.condition != nullptr) {
-    builder.addDependency(*state.condition, control);
-  }
-  state.node = &control;
-}
+  getState().node = &control;
+  getState().condition = outer;
+  visitCondition();
 
-void DataFlowAnalysis::enterGuarded(NetlistNode &control,
-                                    NetlistNode *enclosing) {
-  // The condition's value still reaches the enclosing node.
+  // The condition's value still reaches the enclosing node, and the control
+  // node is pending for the writes in the guarded operands.
   builder.addDependency(control, *enclosing);
   getState().node = enclosing;
   getState().condition = &control;
+  visitWhole([] {}, visitTrue, visitFalse);
+  getState().condition = enclosingCondition;
 }
 
-template <typename TConditions, typename TrueFn, typename FalseFn>
-void DataFlowAnalysis::visitPatternConditional(TConditions const &conditions,
-                                               TrueFn visitTrue,
-                                               FalseFn visitFalse,
-                                               NetlistNode *control) {
-  auto *enclosing = getState().node;
-  auto *enclosingCondition = getState().condition;
-  if (control != nullptr) {
-    enterGuardCondition(*control);
-  }
-
+template <typename TConditions>
+void DataFlowAnalysis::visitConditions(TConditions const &conditions) {
   // Rejoin after every sub-visit. The base class only rejoins on its own
-  // behalf outside a condition, so a short-circuit operator in the
-  // subject, or an arm that branches, can leave the state split, and the
-  // fork below needs it whole.
+  // behalf outside a condition, so a short-circuit operator in the subject
+  // can leave the state split, and the fork that follows needs it whole.
   for (auto const &cond : conditions) {
     visit(*cond.expr);
     unsplit();
@@ -605,11 +582,14 @@ void DataFlowAnalysis::visitPatternConditional(TConditions const &conditions,
       unsplit();
     }
   }
+}
 
-  if (control != nullptr) {
-    enterGuarded(*control, enclosing);
-  }
-
+template <typename CondFn, typename TrueFn, typename FalseFn>
+void DataFlowAnalysis::visitWhole(CondFn visitCondition, TrueFn visitTrue,
+                                  FalseFn visitFalse) {
+  // An arm that branches can leave the state split, and the join needs it
+  // whole.
+  visitCondition();
   auto initial = copyState(getState());
   visitTrue();
   unsplit();
@@ -618,10 +598,6 @@ void DataFlowAnalysis::visitPatternConditional(TConditions const &conditions,
   visitFalse();
   unsplit();
   joinState(getState(), trueState);
-
-  if (control != nullptr) {
-    getState().condition = enclosingCondition;
-  }
 }
 
 auto DataFlowAnalysis::canTestFirstIteration(ast::ForLoopStatement const &stmt)

@@ -1111,103 +1111,44 @@ TEST_CASE("Issue 182: an increment in a conditional operand depends on its "
           "[Bugs]") {
   // Whether the increment runs is decided by the operator's condition, so
   // the value it writes depends on that condition.
-  auto const *trueArm = R"(
-module m(input logic [7:0] a, input logic c, output logic [7:0] y, z);
-  logic [7:0] t;
-  always_comb begin
-    t = a;
-    y = c ? t++ : a;
-    z = t;
-  end
-endmodule
-)";
-  auto const *falseArm = R"(
-module m(input logic [7:0] a, input logic c, output logic [7:0] y, z);
-  logic [7:0] t;
-  always_comb begin
-    t = a;
-    y = c ? a : --t;
-    z = t;
-  end
-endmodule
-)";
-  auto const *logicalAnd = R"(
-module m(input logic [7:0] a, input logic c, output logic [7:0] y, z);
-  logic [7:0] t;
-  always_comb begin
-    t = a;
-    y = c && t++;
-    z = t;
-  end
-endmodule
-)";
-  auto const *logicalOr = R"(
-module m(input logic [7:0] a, input logic c, output logic [7:0] y, z);
-  logic [7:0] t;
-  always_comb begin
-    t = a;
-    y = c || t++;
-    z = t;
-  end
-endmodule
-)";
-  auto const *implication = R"(
-module m(input logic [7:0] a, input logic c, output logic [7:0] y, z);
-  logic [7:0] t;
-  always_comb begin
-    t = a;
-    y = c -> t++;
-    z = t;
-  end
-endmodule
-)";
-  auto const *nested = R"(
-module m(input logic [7:0] a, input logic c, output logic [7:0] y, z);
-  logic [7:0] t;
-  always_comb begin
-    t = a;
-    y = {c ? t++ : a} + 8'd1;
-    z = t;
-  end
-endmodule
-)";
-  auto const *guardInGuard = R"(
+  // Each right-hand side, and whether d also guards the increment.
+  std::vector<std::pair<std::string, bool>> const cases = {
+      {"c ? t++ : a", false},
+      {"c ? a : --t", false},
+      {"c && t++", false},
+      {"c || t++", false},
+      {"c -> t++", false},
+      {"{c ? t++ : a} + 8'd1", false},
+      {"c ? 8'(d && t++) : a", true},
+      {"c ? (u = a) + t++ : a", false}};
+  for (auto const &[rhs, guardedByD] : cases) {
+    DYNAMIC_SECTION(rhs) {
+      auto const tree = R"(
 module m(input logic [7:0] a, input logic c, d, output logic [7:0] y, z);
-  logic [7:0] t;
-  always_comb begin
-    t = a;
-    y = c ? 8'(d && t++) : a;
-    z = t;
-  end
-endmodule
-)";
-  auto const *twoWrites = R"(
-module m(input logic [7:0] a, input logic c, output logic [7:0] y, z);
   logic [7:0] t, u;
   always_comb begin
     t = a;
     u = a;
-    y = c ? (u = a) + t++ : a;
+    y = )" + rhs + R"(;
     z = t;
   end
 endmodule
 )";
-  for (auto const *tree : {trueArm, falseArm, logicalAnd, logicalOr,
-                           implication, nested, guardInGuard, twoWrites}) {
-    for (auto resolveAssignBits : {false, true}) {
-      for (auto expandOperations : {false, true}) {
-        CAPTURE(tree, resolveAssignBits, expandOperations);
-        NetlistTest test(tree,
-                         BuilderOptions{.resolveAssignBits = resolveAssignBits,
-                                        .expandOperations = expandOperations});
-        CombLoops combLoops(test.graph);
-        CHECK(combLoops.getAllLoops().empty());
-        CHECK(test.pathExists("m.c", "m.z"));
-        CHECK(test.pathExists("m.a", "m.z"));
-        CHECK(test.pathExists("m.c", "m.y"));
-        CHECK(test.pathExists("m.a", "m.y"));
-        if (tree == guardInGuard) {
-          CHECK(test.pathExists("m.d", "m.z"));
+      for (auto resolveAssignBits : {false, true}) {
+        for (auto expandOperations : {false, true}) {
+          CAPTURE(resolveAssignBits, expandOperations);
+          NetlistTest test(
+              tree, BuilderOptions{.resolveAssignBits = resolveAssignBits,
+                                   .expandOperations = expandOperations});
+          CombLoops combLoops(test.graph);
+          CHECK(combLoops.getAllLoops().empty());
+          CHECK(test.pathExists("m.c", "m.z"));
+          CHECK(test.pathExists("m.a", "m.z"));
+          CHECK(test.pathExists("m.c", "m.y"));
+          CHECK(test.pathExists("m.a", "m.y"));
+          if (guardedByD) {
+            CHECK(test.pathExists("m.d", "m.z"));
+          }
         }
       }
     }

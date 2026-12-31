@@ -568,9 +568,9 @@ void buildInto(BitSliceList &out, const Expression &expr, EvalContext &evalCtx,
       buildInto(out, *known, evalCtx, alloc, cuts, mode);
       break;
     }
-    // A write in an arm runs only when its arm is selected, which the flow
-    // analysis tracks only when it visits the whole operator.
-    if (hasWrite(left) || hasWrite(right)) {
+    // The flow analysis tracks which arm a write runs in only when it visits
+    // the whole operator. An expression split bitwise has no writes.
+    if (mode != BitwiseMode::Split && armsWrite(cond)) {
       out.pushOpaque(expr);
       break;
     }
@@ -780,6 +780,10 @@ auto hasWrite(const Expression &expr) -> bool {
   WriteVisitor visitor;
   expr.visit(visitor);
   return visitor.found;
+}
+
+auto armsWrite(const ConditionalExpression &expr) -> bool {
+  return hasWrite(expr.left()) || hasWrite(expr.right());
 }
 
 } // namespace slang::netlist
