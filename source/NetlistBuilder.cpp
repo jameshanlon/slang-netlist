@@ -293,29 +293,28 @@ void NetlistBuilder::hookupOutputPort(ast::ValueSymbol const &symbol,
       return;
     }
 
-    // The interval map may have split a single contiguous driver range into
-    // smaller sub-intervals (because another driver overwrote/merged part
-    // of it), so an exact-bounds lookup can miss. Fall back to any port
-    // node for this port whose bounds contain the sub-interval.
-    const ast::PortSymbol *portSymbol = portBackRef->port;
-    NetlistNode *portNode = barrier.lookupPort(*portSymbol, bounds);
-    if (portNode == nullptr) {
-      for (auto *candidate : barrier.lookupPort(*portSymbol)) {
-        auto candidateBounds = candidate->getBounds();
-        if (candidateBounds.has_value() &&
-            ConstantRange(*candidateBounds).contains(bounds)) {
-          portNode = candidate;
-          break;
-        }
-      }
-    }
-    if (portNode != nullptr) {
-
-      // Connect the drivers to the port node(s).
-      auto symRef = toSymbolRef(symbol);
+    // Port nodes and driver intervals are split independently (port nodes at
+    // cuts from the parent's connection, driver intervals by overlapping
+    // writes), so an interval can match one port node exactly, lie inside
+    // one, or span several. Connect the drivers to each port node it
+    // overlaps, over the shared bits.
+    auto const &portSymbol = *portBackRef->port;
+    auto symRef = toSymbolRef(symbol);
+    auto connect = [&](NetlistNode &portNode, DriverBitRange edgeBounds) {
       for (auto const &driver : driverList) {
         if (driver.node != nullptr) {
-          addDependency(*driver.node, *portNode, symRef, bounds);
+          addDependency(*driver.node, portNode, symRef, edgeBounds);
+        }
+      }
+    };
+    if (auto *portNode = barrier.lookupPort(portSymbol, bounds)) {
+      connect(*portNode, bounds);
+      return;
+    }
+    for (auto *candidate : barrier.lookupPort(portSymbol)) {
+      if (auto candidateBounds = candidate->getBounds()) {
+        if (auto shared = candidateBounds->intersection(bounds)) {
+          connect(*candidate, *shared);
         }
       }
     }

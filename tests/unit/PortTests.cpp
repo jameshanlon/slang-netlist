@@ -1,5 +1,7 @@
 #include "Test.hpp"
 
+#include <catch2/generators/catch_generators.hpp>
+
 TEST_CASE("Multiple assignments to an output port", "[Ports]") {
   auto const &tree = (R"(
 module m(input in, output [1:0] out);
@@ -116,4 +118,44 @@ endmodule
 )";
   const NetlistTest test(tree);
   CHECK(test.graph.numNodes() > 0);
+}
+
+TEST_CASE("Output port driver spanning several port nodes", "[Ports]") {
+  // A concat actual splits the output port into one node per bit, while a
+  // whole-word driver of the port's internal variable covers both. The
+  // driver must reach each port node, over just that node's bits.
+  auto const *body = GENERATE(
+      "assign o = i + 1'b1;", "always_comb o = i + 1'b1;",
+      "always_ff @(posedge clk) o <= o + i;", "always_latch if (clk) o = i;");
+  auto tree = std::string(R"(
+module sub(input clk, input logic [1:0] i, output logic [1:0] o);
+  )") + body + R"(
+endmodule
+
+module m(input clk, a, b, output logic c, d);
+  sub u(.clk(clk), .i({b, a}), .o({d, c}));
+endmodule
+)";
+  INFO(body);
+  auto parallel = GENERATE(false, true);
+  const NetlistTest test(
+      tree, BuilderOptions{.resolveAssignBits = false, .parallel = parallel});
+  CHECK(test.pathExists("m.a", "m.c"));
+  CHECK(test.pathExists("m.b", "m.d"));
+
+  size_t drivenPortNodes = 0;
+  for (auto const &port : test.graph.filterNodes(NodeKind::Port)) {
+    auto portBounds = port->getBounds();
+    REQUIRE(portBounds.has_value());
+    bool driven = false;
+    for (auto const *edge : port->getInEdges()) {
+      if (edge->symbol != nullptr &&
+          edge->symbol->hierarchicalPath == "m.u.o") {
+        CHECK(portBounds->contains(edge->bounds));
+        driven = true;
+      }
+    }
+    drivenPortNodes += driven ? 1 : 0;
+  }
+  CHECK(drivenPortNodes == 2);
 }
