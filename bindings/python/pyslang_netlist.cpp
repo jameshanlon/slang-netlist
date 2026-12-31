@@ -1,5 +1,6 @@
 #include <nanobind/make_iterator.h>
 #include <nanobind/nanobind.h>
+#include <nanobind/stl/optional.h>
 #include <nanobind/stl/string.h>
 #include <nanobind/stl/string_view.h>
 #include <nanobind/stl/vector.h>
@@ -14,6 +15,7 @@
 #include "netlist/NetlistGraph.hpp"
 #include "netlist/NetlistNode.hpp"
 #include "netlist/NetlistPath.hpp"
+#include "netlist/NetlistQuery.hpp"
 #include "netlist/PathFinder.hpp"
 #include "netlist/VisitAll.hpp"
 
@@ -377,4 +379,125 @@ NB_MODULE(pyslang_netlist, m) {
            "Find a combinatorial path between two nodes that does not pass "
            "through State nodes. Return an empty NetlistPath if no "
            "combinatorial path exists.");
+
+  m.def("describe_node", &netlist::describeNode, nb::arg("node"),
+        "Return a human-readable description of a node, naming its kind and, "
+        "where it has one, its hierarchical path or value.");
+
+  m.def("describe_operation", &netlist::describeOperation, nb::arg("op"),
+        "Return a human-readable description of an `Operation` node: its "
+        "symbol and kind, followed by the signedness and width of its "
+        "result.");
+
+  nb::class_<netlist::NodeSpec>(m, "NodeSpec")
+      .def(nb::init<>())
+      .def(
+          "__init__",
+          [](netlist::NodeSpec *self, std::string path,
+             std::optional<netlist::DriverBitRange> range) {
+            new (self) netlist::NodeSpec{std::move(path), range};
+          },
+          nb::arg("path"), nb::arg("range") = nb::none())
+      .def_rw("path", &netlist::NodeSpec::path, "Hierarchical node name.")
+      .def_rw("range", &netlist::NodeSpec::range,
+              "Bit range, or None for the whole signal.")
+      .def_static("parse", &netlist::NodeSpec::parse, nb::arg("spec"),
+                  "Parse `name[hi:lo]` or `name[bit]` into a name and a bit "
+                  "range. A trailing bracketed expression that is not a "
+                  "range is kept as part of the name.");
+
+  nb::class_<netlist::QueryFilters>(m, "QueryFilters")
+      .def(
+          "__init__",
+          [](netlist::QueryFilters *self, std::vector<std::string> scopes,
+             std::vector<std::string> names) {
+            new (self)
+                netlist::QueryFilters{std::move(scopes), std::move(names)};
+          },
+          nb::arg("scopes") = std::vector<std::string>{},
+          nb::arg("names") = std::vector<std::string>{},
+          "Filters restricting a listing query by hierarchical path. A path "
+          "passes if it is in or below one of the `scopes` and matches one "
+          "of the `names` globs. An empty list places no restriction.")
+      .def_rw("scopes", &netlist::QueryFilters::scopes,
+              "Literal hierarchical paths whose subtrees are kept.")
+      .def_rw("names", &netlist::QueryFilters::names,
+              "Glob patterns, with the same syntax as `find_nodes`.")
+      .def("matches", &netlist::QueryFilters::matches, nb::arg("path"),
+           "Return True if `path` passes the filters.");
+
+  nb::class_<netlist::NodeRow>(m, "NodeRow",
+                               "A named node and where it is declared.")
+      .def_prop_ro(
+          "node", [](netlist::NodeRow const &self) { return self.node; },
+          nb::rv_policy::reference)
+      .def_ro("name", &netlist::NodeRow::name)
+      .def_ro("location", &netlist::NodeRow::location,
+              "Formatted source location, or empty if the node has none.");
+
+  nb::class_<netlist::SensitivityRow>(m, "SensitivityRow",
+                                      "A clock or reset gating a queried node.")
+      .def_prop_ro(
+          "source",
+          [](netlist::SensitivityRow const &self) { return self.source; },
+          nb::rv_policy::reference)
+      .def_ro("name", &netlist::SensitivityRow::name)
+      .def_ro("edge", &netlist::SensitivityRow::edge,
+              "The `pyslang.ast.EdgeKind` of the gating edge.")
+      .def_ro("location", &netlist::SensitivityRow::location,
+              "Formatted source location, or empty if the source has none.");
+
+  nb::class_<netlist::ConstantRow>(m, "ConstantRow",
+                                   "A constant value driving a queried node.")
+      .def_prop_ro(
+          "node", [](netlist::ConstantRow const &self) { return self.node; },
+          nb::rv_policy::reference)
+      .def_ro("value", &netlist::ConstantRow::value)
+      .def_ro("location", &netlist::ConstantRow::location,
+              "Formatted source location, or empty if the constant has "
+              "none.");
+
+  nb::class_<netlist::DriverRow>(
+      m, "DriverRow", "A driver of a range of bits of a queried signal.")
+      .def_ro("bounds", &netlist::DriverRow::bounds)
+      .def_prop_ro(
+          "driver", [](netlist::DriverRow const &self) { return self.driver; },
+          nb::rv_policy::reference)
+      .def_ro("description", &netlist::DriverRow::description,
+              "Human-readable description of the driver.")
+      .def_ro("location", &netlist::DriverRow::location,
+              "Formatted source location, or empty if the driver has none.");
+
+  nb::class_<netlist::NetlistQuery>(
+      m, "NetlistQuery",
+      "Queries over a netlist that return structured rows. Single-node "
+      "queries return None if the named node does not exist.")
+      .def(nb::init<netlist::NetlistGraph const &>(), nb::arg("graph"),
+           nb::keep_alive<1, 2>())
+      .def("registers", &netlist::NetlistQuery::registers, nb::kw_only(),
+           nb::arg("filters") = netlist::QueryFilters{},
+           "Every register in the design.")
+      .def("find", &netlist::NetlistQuery::find, nb::arg("pattern"),
+           nb::kw_only(), nb::arg("filters") = netlist::QueryFilters{},
+           "Named nodes whose path matches the glob `pattern`.")
+      .def("find_regex", &netlist::NetlistQuery::findRegex, nb::arg("pattern"),
+           nb::kw_only(), nb::arg("filters") = netlist::QueryFilters{},
+           "Named nodes whose path matches the regex `pattern`.")
+      .def("fan_out", &netlist::NetlistQuery::fanOut, nb::arg("name"),
+           nb::kw_only(), nb::arg("filters") = netlist::QueryFilters{},
+           "Named nodes in the combinational fan-out of the node `name`.")
+      .def("fan_in", &netlist::NetlistQuery::fanIn, nb::arg("name"),
+           nb::kw_only(), nb::arg("filters") = netlist::QueryFilters{},
+           "Named nodes in the combinational fan-in of the node `name`.")
+      .def("sensitivity", &netlist::NetlistQuery::sensitivity, nb::arg("name"),
+           nb::kw_only(), nb::arg("filters") = netlist::QueryFilters{},
+           "Clocks and resets gating the nodes matching the glob `name`. One "
+           "name can resolve to several nodes, such as a register and the "
+           "output port it drives, so their sensitivity is combined.")
+      .def("constant_drivers", &netlist::NetlistQuery::constantDrivers,
+           nb::arg("name"),
+           "Constants driving the node `name`, if it is tied off.")
+      .def("drivers", &netlist::NetlistQuery::drivers, nb::arg("spec"),
+           "Per-bit drivers of a signal, over its whole width unless the "
+           "`NodeSpec` gives a range.");
 }

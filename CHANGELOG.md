@@ -15,6 +15,11 @@ Library features:
   `QueryFilters` applies the `--scope` and `--name` filters and `NodeSpec`
   parses `name[hi:lo]`.
 
+Python bindings:
+* Expose `NetlistQuery`, `QueryFilters`, `NodeSpec`, the query row types,
+  `describe_node` and `describe_operation`, so the `slang-netlist` queries
+  can be run from Python.
+
 Library changes:
 * Keep a control dependency and a data dependency between the same pair of
   nodes on separate edges. The control dependency was absorbed into the data
