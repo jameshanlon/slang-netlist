@@ -22,11 +22,13 @@ var searchData=
   ['const_5fin_5fiterator_19',['const_in_iterator',['../classslang_1_1netlist_1_1Node.html#a4f9809b6364eeae7c8d15a2c55c7d224',1,'slang::netlist::Node']]],
   ['const_5fiterator_20',['const_iterator',['../classslang_1_1netlist_1_1Node.html#a1c66cc82c8d6587dd6d0104ed0fde040',1,'slang::netlist::Node::const_iterator'],['../classslang_1_1netlist_1_1DirectedGraph.html#ad056155290a26de9abde524a71f8819c',1,'slang::netlist::DirectedGraph::const_iterator'],['../classslang_1_1netlist_1_1NetlistPath.html#a1523113347f4265ec6e7e45d5af35aea',1,'slang::netlist::NetlistPath::const_iterator']]],
   ['constant_21',['Constant',['../classslang_1_1netlist_1_1Constant.html',1,'slang::netlist::Constant'],['../classslang_1_1netlist_1_1Constant.html#a7111bac1eac0751e14043c2ccfedcd2d',1,'slang::netlist::Constant::Constant()'],['../namespaceslang_1_1netlist.html#af70e1b4b94ef56a8ec79732048337abbacb17869fe51048b5a5c4c6106551a255',1,'slang::netlist::Constant']]],
-  ['construction_22',['Graph construction',['../developer-guide.html#arch-construction',1,'']]],
-  ['contained_23',['Contained',['../namespaceslang_1_1netlist.html#a54d6fa1302e7976bc8041a1fdcfcb628a09b0f4b749b4a7523156f43d7a93baa0',1,'slang::netlist']]],
-  ['contributions_24',['Support and contributions',['../index.html#support-contributions',1,'']]],
-  ['cost_25',['Cost',['../developer-guide.html#internals-operations-cost',1,'']]],
-  ['count_26',['count',['../structslang_1_1netlist_1_1VisitAll.html#ae6e68854d321ffc61bcff0134e71a93a',1,'slang::netlist::VisitAll']]],
-  ['cross_20port_20cut_20propagation_27',['Cross-port cut propagation',['../developer-guide.html#internals-cut-propagation',1,'']]],
-  ['cut_20propagation_28',['Cross-port cut propagation',['../developer-guide.html#internals-cut-propagation',1,'']]]
+  ['constantdrivers_22',['constantDrivers',['../classslang_1_1netlist_1_1NetlistQuery.html#a96b8d077be12bb69f497610d3da8b507',1,'slang::netlist::NetlistQuery']]],
+  ['constantrow_23',['ConstantRow',['../structslang_1_1netlist_1_1ConstantRow.html',1,'slang::netlist']]],
+  ['construction_24',['Graph construction',['../developer-guide.html#arch-construction',1,'']]],
+  ['contained_25',['Contained',['../namespaceslang_1_1netlist.html#a54d6fa1302e7976bc8041a1fdcfcb628a09b0f4b749b4a7523156f43d7a93baa0',1,'slang::netlist']]],
+  ['contributions_26',['Support and contributions',['../index.html#support-contributions',1,'']]],
+  ['cost_27',['Cost',['../developer-guide.html#internals-operations-cost',1,'']]],
+  ['count_28',['count',['../structslang_1_1netlist_1_1VisitAll.html#ae6e68854d321ffc61bcff0134e71a93a',1,'slang::netlist::VisitAll']]],
+  ['cross_20port_20cut_20propagation_29',['Cross-port cut propagation',['../developer-guide.html#internals-cut-propagation',1,'']]],
+  ['cut_20propagation_30',['Cross-port cut propagation',['../developer-guide.html#internals-cut-propagation',1,'']]]
 ];

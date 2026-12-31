@@ -63,6 +63,8 @@ var NetlistNode_8hpp =
       [ "slang::netlist::OperationKind::ArithmeticShiftRight", "namespaceslang_1_1netlist.html#a82b2f8e2e6e404d274ad42bbf1201a6da9ee667ea34c20f2e944d5575682a3874", null ],
       [ "slang::netlist::OperationKind::Conditional", "namespaceslang_1_1netlist.html#a82b2f8e2e6e404d274ad42bbf1201a6da9d3afea73e90192d96dda8d38c87a4fe", null ]
     ] ],
+    [ "slang::netlist::describeNode", "namespaceslang_1_1netlist.html#a7e00e1a070ea25c4d17314d162394960", null ],
+    [ "slang::netlist::describeOperation", "namespaceslang_1_1netlist.html#a10f0ff8eeee293e0e80bc24478359efd", null ],
     [ "slang::netlist::operationKindFromString", "namespaceslang_1_1netlist.html#a1ae17d6a008c5044d0b5f888845ddd3a", null ],
     [ "slang::netlist::toString", "namespaceslang_1_1netlist.html#a900f7b5300444205760f61d685418186", null ],
     [ "slang::netlist::toSymbol", "namespaceslang_1_1netlist.html#a3eac3359ab65e3573b3a9b13e33c60dd", null ]

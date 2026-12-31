@@ -130,6 +130,18 @@ Classes</h2></td></tr>
 <tr class="memitem:Operation" id="r_Operation"><td class="memItemLeft">class &#160;</td><td class="memItemRight"><a class="el" href="classslang_1_1netlist_1_1Operation.html">Operation</a></td></tr>
 <tr class="memitem:NetlistPath" id="r_NetlistPath"><td class="memItemLeft">class &#160;</td><td class="memItemRight"><a class="el" href="classslang_1_1netlist_1_1NetlistPath.html">NetlistPath</a></td></tr>
 <tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">A class representing a path traversing nodes in the netlist.  <a href="classslang_1_1netlist_1_1NetlistPath.html#details">More...</a><br /></td></tr>
+<tr class="memitem:NodeSpec" id="r_NodeSpec"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structslang_1_1netlist_1_1NodeSpec.html">NodeSpec</a></td></tr>
+<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">A hierarchical node name with an optional bit range.  <a href="structslang_1_1netlist_1_1NodeSpec.html#details">More...</a><br /></td></tr>
+<tr class="memitem:QueryFilters" id="r_QueryFilters"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structslang_1_1netlist_1_1QueryFilters.html">QueryFilters</a></td></tr>
+<tr class="memitem:NodeRow" id="r_NodeRow"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structslang_1_1netlist_1_1NodeRow.html">NodeRow</a></td></tr>
+<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">A named node and where it is declared.  <a href="structslang_1_1netlist_1_1NodeRow.html#details">More...</a><br /></td></tr>
+<tr class="memitem:SensitivityRow" id="r_SensitivityRow"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structslang_1_1netlist_1_1SensitivityRow.html">SensitivityRow</a></td></tr>
+<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">A clock or reset gating a queried node.  <a href="structslang_1_1netlist_1_1SensitivityRow.html#details">More...</a><br /></td></tr>
+<tr class="memitem:ConstantRow" id="r_ConstantRow"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structslang_1_1netlist_1_1ConstantRow.html">ConstantRow</a></td></tr>
+<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">A constant value driving a queried node.  <a href="structslang_1_1netlist_1_1ConstantRow.html#details">More...</a><br /></td></tr>
+<tr class="memitem:DriverRow" id="r_DriverRow"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structslang_1_1netlist_1_1DriverRow.html">DriverRow</a></td></tr>
+<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">A driver of a range of bits of a queried signal.  <a href="structslang_1_1netlist_1_1DriverRow.html#details">More...</a><br /></td></tr>
+<tr class="memitem:NetlistQuery" id="r_NetlistQuery"><td class="memItemLeft">class &#160;</td><td class="memItemRight"><a class="el" href="classslang_1_1netlist_1_1NetlistQuery.html">NetlistQuery</a></td></tr>
 <tr class="memitem:NetlistSerializer" id="r_NetlistSerializer"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structslang_1_1netlist_1_1NetlistSerializer.html">NetlistSerializer</a></td></tr>
 <tr class="memitem:PathFinder" id="r_PathFinder"><td class="memItemLeft">class &#160;</td><td class="memItemRight"><a class="el" href="classslang_1_1netlist_1_1PathFinder.html">PathFinder</a></td></tr>
 <tr class="memitem:SymbolReference" id="r_SymbolReference"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structslang_1_1netlist_1_1SymbolReference.html">SymbolReference</a></td></tr>
@@ -229,6 +241,8 @@ Functions</h2></td></tr>
 <tr class="memitem:a3eac3359ab65e3573b3a9b13e33c60dd" id="r_a3eac3359ab65e3573b3a9b13e33c60dd"><td class="memItemLeft">auto&#160;</td><td class="memItemRight"><a class="el" href="#a3eac3359ab65e3573b3a9b13e33c60dd">toSymbol</a> (<a class="el" href="#a82b2f8e2e6e404d274ad42bbf1201a6d">OperationKind</a> kind) -&gt; std::string_view</td></tr>
 <tr class="memitem:a1ae17d6a008c5044d0b5f888845ddd3a" id="r_a1ae17d6a008c5044d0b5f888845ddd3a"><td class="memItemLeft">auto&#160;</td><td class="memItemRight"><a class="el" href="#a1ae17d6a008c5044d0b5f888845ddd3a">operationKindFromString</a> (std::string_view str) -&gt; std::optional&lt; <a class="el" href="#a82b2f8e2e6e404d274ad42bbf1201a6d">OperationKind</a> &gt;</td></tr>
 <tr class="memdesc:a1ae17d6a008c5044d0b5f888845ddd3a"><td class="mdescLeft">&#160;</td><td class="mdescRight">The operation kind named by <code class="param">str</code>, or nullopt if it names none.  <br /></td></tr>
+<tr class="memitem:a10f0ff8eeee293e0e80bc24478359efd" id="r_a10f0ff8eeee293e0e80bc24478359efd"><td class="memItemLeft">auto&#160;</td><td class="memItemRight"><a class="el" href="#a10f0ff8eeee293e0e80bc24478359efd">describeOperation</a> (<a class="el" href="classslang_1_1netlist_1_1Operation.html">Operation</a> const &amp;op) -&gt; std::string</td></tr>
+<tr class="memitem:a7e00e1a070ea25c4d17314d162394960" id="r_a7e00e1a070ea25c4d17314d162394960"><td class="memItemLeft">auto&#160;</td><td class="memItemRight"><a class="el" href="#a7e00e1a070ea25c4d17314d162394960">describeNode</a> (<a class="el" href="classslang_1_1netlist_1_1NetlistNode.html">NetlistNode</a> const &amp;node) -&gt; std::string</td></tr>
 </table>
 <a name="doc-enum-members" id="doc-enum-members"></a><h2 id="header-doc-enum-members" class="groupheader">Enumeration Type Documentation</h2>
 <a id="a54d6fa1302e7976bc8041a1fdcfcb628" name="a54d6fa1302e7976bc8041a1fdcfcb628"></a>
@@ -389,6 +403,58 @@ template&lt;typename... T&gt; </div>
 </div><div class="memdoc">
 
 <p>Print a debug message with the current file and line number. </p>
+
+</div>
+</div>
+<a id="a7e00e1a070ea25c4d17314d162394960" name="a7e00e1a070ea25c4d17314d162394960"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a7e00e1a070ea25c4d17314d162394960">&#9670;&#160;</a></span>describeNode()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">auto slang::netlist::describeNode </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="classslang_1_1netlist_1_1NetlistNode.html">NetlistNode</a> const &amp;</td>          <td class="paramname"><span class="paramname"><em>node</em></span></td><td>)</td>
+          <td> -&gt;  std::string</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel nodiscard">nodiscard</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+<p>Human-readable description of a node, naming its kind and, where it has one, its hierarchical path or value. </p>
+
+</div>
+</div>
+<a id="a10f0ff8eeee293e0e80bc24478359efd" name="a10f0ff8eeee293e0e80bc24478359efd"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a10f0ff8eeee293e0e80bc24478359efd">&#9670;&#160;</a></span>describeOperation()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">auto slang::netlist::describeOperation </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="classslang_1_1netlist_1_1Operation.html">Operation</a> const &amp;</td>          <td class="paramname"><span class="paramname"><em>op</em></span></td><td>)</td>
+          <td> -&gt;  std::string</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel nodiscard">nodiscard</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+<p>Human-readable description of an operator node: its symbol and kind, followed by the signedness and width of its result. </p>
 
 </div>
 </div>

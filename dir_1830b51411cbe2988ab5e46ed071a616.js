@@ -12,6 +12,7 @@ var dir_1830b51411cbe2988ab5e46ed071a616 =
     [ "NetlistGraph.hpp", "NetlistGraph_8hpp.html", "NetlistGraph_8hpp" ],
     [ "NetlistNode.hpp", "NetlistNode_8hpp.html", "NetlistNode_8hpp" ],
     [ "NetlistPath.hpp", "NetlistPath_8hpp.html", "NetlistPath_8hpp" ],
+    [ "NetlistQuery.hpp", "NetlistQuery_8hpp.html", "NetlistQuery_8hpp" ],
     [ "NetlistSerializer.hpp", "NetlistSerializer_8hpp.html", "NetlistSerializer_8hpp" ],
     [ "PathFinder.hpp", "PathFinder_8hpp.html", "PathFinder_8hpp" ],
     [ "SymbolReference.hpp", "SymbolReference_8hpp.html", "SymbolReference_8hpp" ],

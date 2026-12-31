@@ -6,5 +6,6 @@ var searchData=
   ['netlistgraph_2ehpp_3',['NetlistGraph.hpp',['../NetlistGraph_8hpp.html',1,'']]],
   ['netlistnode_2ehpp_4',['NetlistNode.hpp',['../NetlistNode_8hpp.html',1,'']]],
   ['netlistpath_2ehpp_5',['NetlistPath.hpp',['../NetlistPath_8hpp.html',1,'']]],
-  ['netlistserializer_2ehpp_6',['NetlistSerializer.hpp',['../NetlistSerializer_8hpp.html',1,'']]]
+  ['netlistquery_2ehpp_6',['NetlistQuery.hpp',['../NetlistQuery_8hpp.html',1,'']]],
+  ['netlistserializer_2ehpp_7',['NetlistSerializer.hpp',['../NetlistSerializer_8hpp.html',1,'']]]
 ];
