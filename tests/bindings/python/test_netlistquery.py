@@ -1,3 +1,4 @@
+import gc
 import json
 import os
 import subprocess
@@ -202,6 +203,17 @@ class TestNetlistQuery(unittest.TestCase):
         query = pyslang_netlist.NetlistQuery(test.graph)
         test.graph = None
         self.assertEqual([r.name for r in query.registers()], ["m.r"])
+
+    def test_rows_keep_graph_alive(self):
+        test = test_netlistgraph.NetlistGraphTest(
+            "module m(input logic clk, input logic d);"
+            "  logic r; always_ff @(posedge clk) r <= d;"
+            "endmodule"
+        )
+        rows = pyslang_netlist.NetlistQuery(test.graph).registers()
+        test.graph = None
+        gc.collect()
+        self.assertEqual(rows[0].node.name, "r")
 
 
 if __name__ == "__main__":

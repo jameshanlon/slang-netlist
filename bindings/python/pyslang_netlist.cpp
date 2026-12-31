@@ -52,6 +52,48 @@ private:
   size_t index;
 };
 
+/// A query result row, holding the query so that the graph whose nodes the
+/// row refers to stays alive.
+template <typename Row> struct QueryRow {
+  Row row;
+  nb::object query;
+};
+
+/// Getter for a field of a query row.
+template <typename Row, typename T> auto field(T Row::*member) {
+  return [member](QueryRow<Row> const &self) -> T const & {
+    return self.row.*member;
+  };
+}
+
+/// Getter for a node field of a query row.
+template <typename Row>
+auto nodeField(netlist::NetlistNode const *Row::*member) {
+  return [member](QueryRow<Row> const &self) { return self.row.*member; };
+}
+
+/// Convert the rows of a query result to a list.
+template <typename Row>
+auto toRowList(netlist::NetlistQuery const &query, std::vector<Row> rows)
+    -> nb::list {
+  auto owner = nb::find(&query);
+  nb::list list;
+  for (auto &row : rows) {
+    list.append(nb::cast(QueryRow<Row>{std::move(row), owner}));
+  }
+  return list;
+}
+
+/// As above, or None if the queried node does not exist.
+template <typename Row>
+auto toRowList(netlist::NetlistQuery const &query,
+               std::optional<std::vector<Row>> rows) -> nb::object {
+  if (!rows) {
+    return nb::none();
+  }
+  return toRowList(query, std::move(*rows));
+}
+
 } // namespace
 
 NB_MODULE(pyslang_netlist, m) {
@@ -425,47 +467,47 @@ NB_MODULE(pyslang_netlist, m) {
       .def("matches", &netlist::QueryFilters::matches, nb::arg("path"),
            "Return True if `path` passes the filters.");
 
-  nb::class_<netlist::NodeRow>(m, "NodeRow",
-                               "A named node and where it is declared.")
-      .def_prop_ro(
-          "node", [](netlist::NodeRow const &self) { return self.node; },
-          nb::rv_policy::reference)
-      .def_ro("name", &netlist::NodeRow::name)
-      .def_ro("location", &netlist::NodeRow::location,
-              "Formatted source location, or empty if the node has none.");
+  using NodeRow = QueryRow<netlist::NodeRow>;
+  nb::class_<NodeRow>(m, "NodeRow", "A named node and where it is declared.")
+      .def_prop_ro("node", nodeField(&netlist::NodeRow::node),
+                   nb::rv_policy::reference)
+      .def_prop_ro("name", field(&netlist::NodeRow::name))
+      .def_prop_ro("location", field(&netlist::NodeRow::location),
+                   "Formatted source location, or empty if the node has none.");
 
-  nb::class_<netlist::SensitivityRow>(m, "SensitivityRow",
-                                      "A clock or reset gating a queried node.")
+  using SensitivityRow = QueryRow<netlist::SensitivityRow>;
+  nb::class_<SensitivityRow>(m, "SensitivityRow",
+                             "A clock or reset gating a queried node.")
+      .def_prop_ro("source", nodeField(&netlist::SensitivityRow::source),
+                   nb::rv_policy::reference)
+      .def_prop_ro("name", field(&netlist::SensitivityRow::name))
+      .def_prop_ro("edge", field(&netlist::SensitivityRow::edge),
+                   "The `pyslang.ast.EdgeKind` of the gating edge.")
       .def_prop_ro(
-          "source",
-          [](netlist::SensitivityRow const &self) { return self.source; },
-          nb::rv_policy::reference)
-      .def_ro("name", &netlist::SensitivityRow::name)
-      .def_ro("edge", &netlist::SensitivityRow::edge,
-              "The `pyslang.ast.EdgeKind` of the gating edge.")
-      .def_ro("location", &netlist::SensitivityRow::location,
-              "Formatted source location, or empty if the source has none.");
+          "location", field(&netlist::SensitivityRow::location),
+          "Formatted source location, or empty if the source has none.");
 
-  nb::class_<netlist::ConstantRow>(m, "ConstantRow",
-                                   "A constant value driving a queried node.")
+  using ConstantRow = QueryRow<netlist::ConstantRow>;
+  nb::class_<ConstantRow>(m, "ConstantRow",
+                          "A constant value driving a queried node.")
+      .def_prop_ro("node", nodeField(&netlist::ConstantRow::node),
+                   nb::rv_policy::reference)
+      .def_prop_ro("value", field(&netlist::ConstantRow::value))
       .def_prop_ro(
-          "node", [](netlist::ConstantRow const &self) { return self.node; },
-          nb::rv_policy::reference)
-      .def_ro("value", &netlist::ConstantRow::value)
-      .def_ro("location", &netlist::ConstantRow::location,
-              "Formatted source location, or empty if the constant has "
-              "none.");
+          "location", field(&netlist::ConstantRow::location),
+          "Formatted source location, or empty if the constant has none.");
 
-  nb::class_<netlist::DriverRow>(
-      m, "DriverRow", "A driver of a range of bits of a queried signal.")
-      .def_ro("bounds", &netlist::DriverRow::bounds)
+  using DriverRow = QueryRow<netlist::DriverRow>;
+  nb::class_<DriverRow>(m, "DriverRow",
+                        "A driver of a range of bits of a queried signal.")
+      .def_prop_ro("bounds", field(&netlist::DriverRow::bounds))
+      .def_prop_ro("driver", nodeField(&netlist::DriverRow::driver),
+                   nb::rv_policy::reference)
+      .def_prop_ro("description", field(&netlist::DriverRow::description),
+                   "Human-readable description of the driver.")
       .def_prop_ro(
-          "driver", [](netlist::DriverRow const &self) { return self.driver; },
-          nb::rv_policy::reference)
-      .def_ro("description", &netlist::DriverRow::description,
-              "Human-readable description of the driver.")
-      .def_ro("location", &netlist::DriverRow::location,
-              "Formatted source location, or empty if the driver has none.");
+          "location", field(&netlist::DriverRow::location),
+          "Formatted source location, or empty if the driver has none.");
 
   nb::class_<netlist::NetlistQuery>(
       m, "NetlistQuery",
@@ -473,30 +515,74 @@ NB_MODULE(pyslang_netlist, m) {
       "queries return None if the named node does not exist.")
       .def(nb::init<netlist::NetlistGraph const &>(), nb::arg("graph"),
            nb::keep_alive<1, 2>())
-      .def("registers", &netlist::NetlistQuery::registers, nb::kw_only(),
-           nb::arg("filters") = netlist::QueryFilters{},
-           "Every register in the design.")
-      .def("find", &netlist::NetlistQuery::find, nb::arg("pattern"),
-           nb::kw_only(), nb::arg("filters") = netlist::QueryFilters{},
-           "Named nodes whose path matches the glob `pattern`.")
-      .def("find_regex", &netlist::NetlistQuery::findRegex, nb::arg("pattern"),
-           nb::kw_only(), nb::arg("filters") = netlist::QueryFilters{},
-           "Named nodes whose path matches the regex `pattern`.")
-      .def("fan_out", &netlist::NetlistQuery::fanOut, nb::arg("name"),
-           nb::kw_only(), nb::arg("filters") = netlist::QueryFilters{},
-           "Named nodes in the combinational fan-out of the node `name`.")
-      .def("fan_in", &netlist::NetlistQuery::fanIn, nb::arg("name"),
-           nb::kw_only(), nb::arg("filters") = netlist::QueryFilters{},
-           "Named nodes in the combinational fan-in of the node `name`.")
-      .def("sensitivity", &netlist::NetlistQuery::sensitivity, nb::arg("name"),
-           nb::kw_only(), nb::arg("filters") = netlist::QueryFilters{},
-           "Clocks and resets gating the nodes matching the glob `name`. One "
-           "name can resolve to several nodes, such as a register and the "
-           "output port it drives, so their sensitivity is combined.")
-      .def("constant_drivers", &netlist::NetlistQuery::constantDrivers,
-           nb::arg("name"),
-           "Constants driving the node `name`, if it is tied off.")
-      .def("drivers", &netlist::NetlistQuery::drivers, nb::arg("spec"),
-           "Per-bit drivers of a signal, over its whole width unless the "
-           "`NodeSpec` gives a range.");
+      .def(
+          "registers",
+          [](netlist::NetlistQuery const &self,
+             netlist::QueryFilters const &filters) {
+            return toRowList(self, self.registers(filters));
+          },
+          nb::kw_only(), nb::arg("filters") = netlist::QueryFilters{},
+          "Every register in the design.")
+      .def(
+          "find",
+          [](netlist::NetlistQuery const &self, std::string_view pattern,
+             netlist::QueryFilters const &filters) {
+            return toRowList(self, self.find(pattern, filters));
+          },
+          nb::arg("pattern"), nb::kw_only(),
+          nb::arg("filters") = netlist::QueryFilters{},
+          "Named nodes whose path matches the glob `pattern`.")
+      .def(
+          "find_regex",
+          [](netlist::NetlistQuery const &self, std::string_view pattern,
+             netlist::QueryFilters const &filters) {
+            return toRowList(self, self.findRegex(pattern, filters));
+          },
+          nb::arg("pattern"), nb::kw_only(),
+          nb::arg("filters") = netlist::QueryFilters{},
+          "Named nodes whose path matches the regex `pattern`.")
+      .def(
+          "fan_out",
+          [](netlist::NetlistQuery const &self, std::string_view name,
+             netlist::QueryFilters const &filters) {
+            return toRowList(self, self.fanOut(name, filters));
+          },
+          nb::arg("name"), nb::kw_only(),
+          nb::arg("filters") = netlist::QueryFilters{},
+          "Named nodes in the combinational fan-out of the node `name`.")
+      .def(
+          "fan_in",
+          [](netlist::NetlistQuery const &self, std::string_view name,
+             netlist::QueryFilters const &filters) {
+            return toRowList(self, self.fanIn(name, filters));
+          },
+          nb::arg("name"), nb::kw_only(),
+          nb::arg("filters") = netlist::QueryFilters{},
+          "Named nodes in the combinational fan-in of the node `name`.")
+      .def(
+          "sensitivity",
+          [](netlist::NetlistQuery const &self, std::string_view name,
+             netlist::QueryFilters const &filters) {
+            return toRowList(self, self.sensitivity(name, filters));
+          },
+          nb::arg("name"), nb::kw_only(),
+          nb::arg("filters") = netlist::QueryFilters{},
+          "Clocks and resets gating the nodes matching the glob `name`. One "
+          "name can resolve to several nodes, such as a register and the "
+          "output port it drives, so their sensitivity is combined.")
+      .def(
+          "constant_drivers",
+          [](netlist::NetlistQuery const &self, std::string_view name) {
+            return toRowList(self, self.constantDrivers(name));
+          },
+          nb::arg("name"),
+          "Constants driving the node `name`, if it is tied off.")
+      .def(
+          "drivers",
+          [](netlist::NetlistQuery const &self, netlist::NodeSpec const &spec) {
+            return toRowList(self, self.drivers(spec));
+          },
+          nb::arg("spec"),
+          "Per-bit drivers of a signal, over its whole width unless the "
+          "`NodeSpec` gives a range.");
 }
