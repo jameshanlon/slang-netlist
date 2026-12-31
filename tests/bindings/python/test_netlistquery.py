@@ -6,6 +6,7 @@ import unittest
 
 import pyslang
 import pyslang_netlist
+import test_netlistgraph
 
 DESIGN = """
 module sub(input logic clk, input logic rst, input logic [3:0] d,
@@ -45,18 +46,8 @@ class TestNetlistQuery(unittest.TestCase):
         with open(cls.path, "w") as f:
             f.write(DESIGN)
 
-        cls.tree = pyslang.syntax.SyntaxTree.fromFile(cls.path)
-        cls.compilation = pyslang.ast.Compilation()
-        cls.compilation.addSyntaxTree(cls.tree)
-        assert len(cls.compilation.getAllDiagnostics()) == 0
-        pyslang_netlist.VisitAll().run(cls.compilation)
-        cls.compilation.freeze()
-        cls.analysis_manager = pyslang.analysis.AnalysisManager()
-        cls.analysis_manager.analyze(cls.compilation)
-        cls.compilation.unfreeze()
-        cls.graph = pyslang_netlist.NetlistGraph()
-        cls.graph.build(cls.compilation, cls.analysis_manager)
-        cls.query = pyslang_netlist.NetlistQuery(cls.graph)
+        cls.design = test_netlistgraph.NetlistGraphTest(path=cls.path)
+        cls.query = pyslang_netlist.NetlistQuery(cls.design.graph)
 
     @classmethod
     def tearDownClass(cls):
@@ -187,14 +178,14 @@ class TestNetlistQuery(unittest.TestCase):
         self.assertFalse(filters.matches("top.u1.q"))
 
     def test_describe_operation(self):
-        graph = self.build_graph(
+        test = test_netlistgraph.NetlistGraphTest(
             "module m(input logic [7:0] a, input logic [7:0] b,"
             "         output logic [7:0] y);"
             "  assign y = a + b;"
             "endmodule",
             expand_operations=True,
         )
-        ops = [n for n in graph if n.kind == pyslang_netlist.NodeKind.Operation]
+        ops = [n for n in test.graph if n.kind == pyslang_netlist.NodeKind.Operation]
         self.assertEqual(len(ops), 1)
         description = pyslang_netlist.describe_operation(ops[0])
         self.assertIn(ops[0].op, description)
@@ -203,32 +194,14 @@ class TestNetlistQuery(unittest.TestCase):
         )
 
     def test_query_keeps_graph_alive(self):
-        query = pyslang_netlist.NetlistQuery(
-            self.build_graph(
-                "module m(input logic clk, input logic d);"
-                "  logic r; always_ff @(posedge clk) r <= d;"
-                "endmodule"
-            )
+        test = test_netlistgraph.NetlistGraphTest(
+            "module m(input logic clk, input logic d);"
+            "  logic r; always_ff @(posedge clk) r <= d;"
+            "endmodule"
         )
+        query = pyslang_netlist.NetlistQuery(test.graph)
+        test.graph = None
         self.assertEqual([r.name for r in query.registers()], ["m.r"])
-
-    def build_graph(self, code, **options):
-        """
-        Build a graph from @p code, keeping its compilation alive.
-        """
-        tree = pyslang.syntax.SyntaxTree.fromText(code)
-        compilation = pyslang.ast.Compilation()
-        compilation.addSyntaxTree(tree)
-        compilation.getAllDiagnostics()
-        pyslang_netlist.VisitAll().run(compilation)
-        compilation.freeze()
-        am = pyslang.analysis.AnalysisManager()
-        am.analyze(compilation)
-        compilation.unfreeze()
-        graph = pyslang_netlist.NetlistGraph()
-        graph.build(compilation, am, **options)
-        self.keep = (tree, compilation, am)
-        return graph
 
 
 if __name__ == "__main__":

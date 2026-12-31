@@ -390,7 +390,6 @@ NB_MODULE(pyslang_netlist, m) {
         "result.");
 
   nb::class_<netlist::NodeSpec>(m, "NodeSpec")
-      .def(nb::init<>())
       .def(
           "__init__",
           [](netlist::NodeSpec *self, std::string path,
