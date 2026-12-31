@@ -94,6 +94,7 @@ Generated documentation lives in `docs/`: `user-guide.dox` covers CLI usage, `de
 - `PathFinder`: DFS-based search between two `NetlistNode`s; returns a `NetlistPath`
 - `CombLoops` / `CycleDetector`: detects combinational loops using edge-kind filtering (only traverses non-clocked edges)
 - `DepthFirstSearch`: generic DFS template used by both `PathFinder` and `CycleDetector`
+- `NetlistQuery`: the `slang-netlist` queries (registers, find, fan-in/out, sensitivity, constant and per-bit drivers) returning structured rows; `QueryFilters` applies `--scope`/`--name`, and `NodeSpec` parses `name[hi:lo]`
 - `NetlistSerializer`: JSON serialise/deserialise for a `NetlistGraph` (versioned format)
 - `NetlistDot`: DOT-format renderer for visualizing a `NetlistGraph`
 

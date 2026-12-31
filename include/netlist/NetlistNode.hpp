@@ -339,4 +339,12 @@ public:
   }
 };
 
+/// Human-readable description of an operator node: its symbol and kind,
+/// followed by the signedness and width of its result.
+[[nodiscard]] auto describeOperation(Operation const &op) -> std::string;
+
+/// Human-readable description of a node, naming its kind and, where it has
+/// one, its hierarchical path or value.
+[[nodiscard]] auto describeNode(NetlistNode const &node) -> std::string;
+
 } // namespace slang::netlist

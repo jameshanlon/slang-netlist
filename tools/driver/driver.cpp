@@ -2,13 +2,13 @@
 
 #include "common/Utilities.hpp"
 #include "common/Version.hpp"
-#include "common/Wildcard.hpp"
 #include "netlist/BuilderOptions.hpp"
 #include "netlist/CombLoops.hpp"
 #include "netlist/Debug.hpp"
 #include "netlist/NetlistDiagnostics.hpp"
 #include "netlist/NetlistDot.hpp"
 #include "netlist/NetlistGraph.hpp"
+#include "netlist/NetlistQuery.hpp"
 #include "netlist/NetlistSerializer.hpp"
 #include "netlist/PathFinder.hpp"
 #include "netlist/VisitAll.hpp"
@@ -25,7 +25,6 @@
 #include "fmt/format.h"
 #include <algorithm>
 #include <cctype>
-#include <charconv>
 #include <chrono>
 #include <iostream>
 #include <string>
@@ -39,32 +38,6 @@ using namespace slang::driver;
 using namespace slang::netlist;
 
 namespace {
-
-/// Human-readable description of an operator node: its symbol and kind
-/// followed by the signedness and width of its result. The symbol alone
-/// is ambiguous, as `&` is both bitwise and reduction AND.
-auto describeOperation(Operation const &op) -> std::string {
-  return fmt::format("{} ({}, {} {}-bit)", toSymbol(op.op), toString(op.op),
-                     op.isSigned ? "signed" : "unsigned", op.width);
-}
-
-/// Get the TextLocation for a node, if it has one.
-auto getNodeLocation(NetlistNode const &node) -> std::optional<TextLocation> {
-  switch (node.kind) {
-  case NodeKind::Port:
-    return node.as<Port>().location;
-  case NodeKind::Assignment:
-    return node.as<Assignment>().location;
-  case NodeKind::Conditional:
-    return node.as<Conditional>().location;
-  case NodeKind::Case:
-    return node.as<Case>().location;
-  case NodeKind::Operation:
-    return node.as<Operation>().location;
-  default:
-    return std::nullopt;
-  }
-}
 
 void reportNodeDiag(NetlistDiagnostics &diagnostics, NetlistNode const &node) {
   switch (node.kind) {
@@ -192,7 +165,7 @@ auto reportPath(FileTable const &fileTable, NetlistDiagnostics *diagnostics,
   bool useDiag = false;
   if (diagnostics) {
     for (auto const *node : path) {
-      if (auto loc = getNodeLocation(*node)) {
+      if (auto loc = node->getLocation()) {
         useDiag = loc->hasSourceLocation();
         break;
       }
@@ -495,100 +468,17 @@ auto main(int argc, char **argv) -> int {
     }
   };
 
-  // Whether a node's hierarchical path passes the --scope/--name filters. A
-  // node must fall within some --scope subtree (if any given) and match some
-  // --name glob (if any given). With no filters set, everything passes.
-  auto passesFilters = [&](std::string_view path) -> bool {
-    if (!scopeFilters.empty()) {
-      auto inScope = std::any_of(
-          scopeFilters.begin(), scopeFilters.end(),
-          [&](auto const &scope) { return pathInScope(path, scope); });
-      if (!inScope) {
-        return false;
-      }
-    }
-    if (!nameFilters.empty()) {
-      std::string subject(path);
-      auto named = std::any_of(
-          nameFilters.begin(), nameFilters.end(), [&](auto const &p) {
-            return wildcardMatch(subject.c_str(), p.c_str());
-          });
-      if (!named) {
-        return false;
-      }
-    }
-    return true;
-  };
+  QueryFilters const filters{.scopes = std::move(scopeFilters),
+                             .names = std::move(nameFilters)};
 
-  // Split a query of the form "path[hi:lo]" or "path[bit]" into a base path
-  // and an optional bit range. A trailing bracketed expression that does not
-  // parse as a range is treated as part of the name.
-  auto parseNameAndRange = [](std::string_view spec)
-      -> std::pair<std::string, std::optional<DriverBitRange>> {
-    auto parseInt = [](std::string_view s) -> std::optional<int32_t> {
-      int32_t value = 0;
-      auto *end = s.data() + s.size();
-      auto [ptr, ec] = std::from_chars(s.data(), end, value);
-      if (ec != std::errc{} || ptr != end) {
-        return std::nullopt;
-      }
-      return value;
-    };
-    auto whole = std::string(spec);
-    if (spec.empty() || spec.back() != ']') {
-      return {whole, std::nullopt};
+  // Emit rows of a node-listing query.
+  auto emitNodeRows = [&](std::vector<NodeRow> rows) {
+    auto table = Utilities::Table{};
+    for (auto &row : rows) {
+      table.push_back(
+          Utilities::Row{std::move(row.name), std::move(row.location)});
     }
-    auto open = spec.rfind('[');
-    if (open == std::string_view::npos) {
-      return {whole, std::nullopt};
-    }
-    auto inner = spec.substr(open + 1, spec.size() - open - 2);
-    auto path = std::string(spec.substr(0, open));
-    auto colon = inner.find(':');
-    if (colon == std::string_view::npos) {
-      auto bit = parseInt(inner);
-      if (!bit) {
-        return {whole, std::nullopt};
-      }
-      return {path, DriverBitRange{*bit, *bit}};
-    }
-    auto hi = parseInt(inner.substr(0, colon));
-    auto lo = parseInt(inner.substr(colon + 1));
-    if (!hi || !lo) {
-      return {whole, std::nullopt};
-    }
-    return {path, DriverBitRange{*hi, *lo}};
-  };
-
-  // Human-readable description of a driver node for the --drivers report.
-  auto describeDriver = [](NetlistNode &node) -> std::string {
-    switch (node.kind) {
-    case NodeKind::Port: {
-      auto const &port = node.as<Port>();
-      auto const *dir =
-          port.isInput() ? "input" : (port.isOutput() ? "output" : "inout");
-      return fmt::format("{} port {}", dir, port.hierarchicalPath);
-    }
-    case NodeKind::Variable:
-      return fmt::format("variable {}", node.as<Variable>().hierarchicalPath);
-    case NodeKind::State:
-      return fmt::format("register {}", node.as<State>().hierarchicalPath);
-    case NodeKind::Constant:
-      return fmt::format("constant {}", node.as<Constant>().value.toString());
-    case NodeKind::Assignment:
-      return "assignment";
-    case NodeKind::Conditional:
-      return "conditional";
-    case NodeKind::Case:
-      return "case";
-    case NodeKind::Operation:
-      return fmt::format("operation {}",
-                         describeOperation(node.as<Operation>()));
-    case NodeKind::Merge:
-      return "merge";
-    default:
-      return "unknown";
-    }
+    emitTable({"Name", "Location"}, table);
   };
 
   using Clock = std::chrono::steady_clock;
@@ -732,6 +622,15 @@ auto main(int argc, char **argv) -> int {
   };
 
   SLANG_TRY {
+    // Unwrap the result of a single-node query, failing if the node is
+    // missing.
+    auto require = [](auto result, std::string_view name) {
+      if (!result) {
+        SLANG_THROW(
+            std::runtime_error(fmt::format("could not find node: {}", name)));
+      }
+      return *std::move(result);
+    };
 
     NetlistGraph graph;
     graphPtr = &graph;
@@ -825,20 +724,10 @@ auto main(int argc, char **argv) -> int {
       fanInName = toPointName;
     }
 
+    NetlistQuery const query(graph);
+
     if (reportRegisters) {
-      auto header = Utilities::Row{"Name", "Location"};
-      auto table = Utilities::Table{};
-
-      for (auto const &node : graph.filterNodes(NodeKind::State)) {
-        auto const &stateNode = node->as<State>();
-        if (!passesFilters(stateNode.hierarchicalPath)) {
-          continue;
-        }
-        auto loc = stateNode.location.toString(graph.fileTable);
-        table.push_back(Utilities::Row{stateNode.hierarchicalPath, loc});
-      }
-
-      emitTable(header, table);
+      emitNodeRows(query.registers(filters));
       printStats();
       return 0;
     }
@@ -912,152 +801,67 @@ auto main(int argc, char **argv) -> int {
 
     // Find named nodes by wildcard or regex pattern.
     if (findPattern.has_value() || findRegexPattern.has_value()) {
-      auto nodes = findPattern.has_value()
-                       ? graph.findNodes(*findPattern)
-                       : graph.findNodesRegex(*findRegexPattern);
-      auto header = Utilities::Row{"Name", "Location"};
-      auto table = Utilities::Table{};
-      for (auto const *node : nodes) {
-        auto path = node->getHierarchicalPath();
-        if (!passesFilters(path.value_or(""))) {
-          continue;
-        }
-        auto loc = node->getLocation();
-        table.push_back(Utilities::Row{std::string(path.value_or("(unnamed)")),
-                                       loc ? loc->toString(graph.fileTable)
-                                           : std::string()});
-      }
-      emitTable(header, table);
+      emitNodeRows(findPattern.has_value()
+                       ? query.find(*findPattern, filters)
+                       : query.findRegex(*findRegexPattern, filters));
       printStats();
       return 0;
     }
 
     // Report combinational fan-out from a named node.
     if (fanOutName.has_value()) {
-      auto *node = graph.lookup(*fanOutName);
-      if (node == nullptr) {
-        SLANG_THROW(std::runtime_error(
-            fmt::format("could not find node: {}", *fanOutName)));
-      }
-      auto fanOut = graph.getCombFanOut(*node);
-      auto header = Utilities::Row{"Name", "Location"};
-      auto table = Utilities::Table{};
-      for (auto const *n : fanOut) {
-        auto path = n->getHierarchicalPath();
-        if (path.has_value() && passesFilters(*path)) {
-          auto loc = n->getLocation();
-          table.push_back(Utilities::Row{std::string(*path),
-                                         loc ? loc->toString(graph.fileTable)
-                                             : std::string()});
-        }
-      }
-      emitTable(header, table);
+      emitNodeRows(require(query.fanOut(*fanOutName, filters), *fanOutName));
       printStats();
       return 0;
     }
 
     // Report combinational fan-in to a named node.
     if (fanInName.has_value()) {
-      auto *node = graph.lookup(*fanInName);
-      if (node == nullptr) {
-        SLANG_THROW(std::runtime_error(
-            fmt::format("could not find node: {}", *fanInName)));
-      }
-      auto fanIn = graph.getCombFanIn(*node);
-      auto header = Utilities::Row{"Name", "Location"};
-      auto table = Utilities::Table{};
-      for (auto const *n : fanIn) {
-        auto path = n->getHierarchicalPath();
-        if (path.has_value() && passesFilters(*path)) {
-          auto loc = n->getLocation();
-          table.push_back(Utilities::Row{std::string(*path),
-                                         loc ? loc->toString(graph.fileTable)
-                                             : std::string()});
-        }
-      }
-      emitTable(header, table);
+      emitNodeRows(require(query.fanIn(*fanInName, filters), *fanInName));
       printStats();
       return 0;
     }
 
-    // Report the clocks/resets gating a named node. A single hierarchical
-    // name can resolve to several nodes (e.g. a register's State node and
-    // its same-named output Port), so aggregate sensitivity across all of
-    // them and deduplicate.
+    // Report the clocks/resets gating a named node.
     if (sensitivityName.has_value()) {
-      auto nodes = graph.findNodes(*sensitivityName);
-      if (nodes.empty()) {
-        SLANG_THROW(std::runtime_error(
-            fmt::format("could not find node: {}", *sensitivityName)));
-      }
-      std::vector<NetlistGraph::SensitivitySource> sensitivity;
-      for (auto *node : nodes) {
-        for (auto const &src : graph.getSensitivity(*node)) {
-          if (std::find(sensitivity.begin(), sensitivity.end(), src) ==
-              sensitivity.end()) {
-            sensitivity.push_back(src);
-          }
-        }
-      }
-      auto header = Utilities::Row{"Name", "Edge", "Location"};
+      auto rows = require(query.sensitivity(*sensitivityName, filters),
+                          *sensitivityName);
       auto table = Utilities::Table{};
-      for (auto const &src : sensitivity) {
-        auto path = src.source->getHierarchicalPath();
-        if (!passesFilters(path.value_or(""))) {
-          continue;
-        }
-        auto loc = src.source->getLocation();
-        table.push_back(Utilities::Row{std::string(path.value_or("(unnamed)")),
-                                       std::string(ast::toString(src.edgeKind)),
-                                       loc ? loc->toString(graph.fileTable)
-                                           : std::string()});
+      for (auto &row : rows) {
+        table.push_back(Utilities::Row{std::move(row.name),
+                                       std::string(ast::toString(row.edge)),
+                                       std::move(row.location)});
       }
-      emitTable(header, table);
+      emitTable({"Name", "Edge", "Location"}, table);
       printStats();
       return 0;
     }
 
     // Report the constant values driving a named node.
     if (constantDriversName.has_value()) {
-      auto *node = graph.lookup(*constantDriversName);
-      if (node == nullptr) {
-        SLANG_THROW(std::runtime_error(
-            fmt::format("could not find node: {}", *constantDriversName)));
-      }
-      auto constants = graph.getConstantDrivers(*node);
-      auto header = Utilities::Row{"Value", "Location"};
+      auto rows = require(query.constantDrivers(*constantDriversName),
+                          *constantDriversName);
       auto table = Utilities::Table{};
-      for (auto const *n : constants) {
-        auto const &constant = n->as<Constant>();
-        auto loc = constant.getLocation();
-        table.push_back(Utilities::Row{constant.value.toString(),
-                                       loc ? loc->toString(graph.fileTable)
-                                           : std::string()});
+      for (auto &row : rows) {
+        table.push_back(
+            Utilities::Row{std::move(row.value), std::move(row.location)});
       }
-      emitTable(header, table);
+      emitTable({"Value", "Location"}, table);
       printStats();
       return 0;
     }
 
     // Report, per bit, the nodes driving a named signal.
     if (driversName.has_value()) {
-      auto [path, range] = parseNameAndRange(*driversName);
-      if (graph.lookup(path) == nullptr) {
-        SLANG_THROW(
-            std::runtime_error(fmt::format("could not find node: {}", path)));
-      }
-      // Without an explicit bit range, report the whole signal.
-      auto drivers =
-          range ? graph.getBitDrivers(path, *range) : graph.getBitDrivers(path);
-      auto header = Utilities::Row{"Bits", "Driver", "Location"};
+      auto spec = NodeSpec::parse(*driversName);
+      auto rows = require(query.drivers(spec), spec.path);
       auto table = Utilities::Table{};
-      for (auto const &bd : drivers) {
-        auto loc = bd.driver->getLocation();
-        table.push_back(Utilities::Row{
-            toString(bd.bounds), describeDriver(*bd.driver),
-            loc ? loc->toString(graph.fileTable) : std::string()});
+      for (auto &row : rows) {
+        table.push_back(Utilities::Row{toString(row.bounds),
+                                       std::move(row.description),
+                                       std::move(row.location)});
       }
-      emitTable(header, table);
+      emitTable({"Bits", "Driver", "Location"}, table);
       printStats();
       return 0;
     }
