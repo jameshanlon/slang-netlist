@@ -12,9 +12,10 @@ originate. Catches mistakes like an instance accidentally clocked on a
 data signal, or a "single clock" design that's silently picked up two
 domains because of a stray ``always @(*)`` or a typo.
 
-Uses ``NetlistGraph.get_sensitivity(state_node)``, which returns the
-deduplicated set of clocked in-edges on a ``State`` node as a list of
-``(source_node, edge_kind)`` tuples. ``edge_kind`` is a
+Uses ``NetlistQuery``: ``registers()`` lists the sequential elements, and
+``sensitivity(name)`` returns the clocks and resets gating them, as
+``slang-netlist --report-registers`` and ``--sensitivity`` do. Each
+sensitivity row names its source and gives its edge as a
 ``pyslang.ast.EdgeKind``.
 """
 
@@ -26,39 +27,23 @@ from common import Netlist
 from tabulate import tabulate
 
 
-def source_path(node) -> str:
+def clock_domain_map(query):
     """
-    Best-effort hierarchical path for a clock source node.
-    """
-    path = getattr(node, "path", None)
-    if path:
-        return path
-    name = getattr(node, "name", None)
-    if name:
-        return name
-    return f"<{node.kind.name}#{node.ID}>"
+    Group every register in the design by (clock_path, edge_kind).
 
-
-def clock_domain_map(graph):
-    """
-    Group every ``State`` node in the graph by (clock_path, edge_kind).
-
-    Returns ``{(clock_path, edge_kind_name): [state_path, ...]}``.
-    A ``State`` with no clocked in-edges is bucketed under
+    Returns ``{(clock_path, edge_kind_name): [register_path, ...]}``.
+    A register with no clocks or resets is bucketed under
     ``("<unclocked>", "None")`` — typically a latch or a graph fragment
     where the sensitivity didn't survive elaboration.
     """
     domains: dict[tuple[str, str], list[str]] = defaultdict(list)
-    for node in graph:
-        if node.kind != pyslang_netlist.NodeKind.State:
-            continue
-        sensitivity = graph.get_sensitivity(node)
+    for register in query.registers():
+        sensitivity = query.sensitivity(register.name)
         if not sensitivity:
-            domains[("<unclocked>", "None")].append(node.path)
+            domains[("<unclocked>", "None")].append(register.name)
             continue
-        for source, edge_kind in sensitivity:
-            key = (source_path(source), edge_kind.name)
-            domains[key].append(node.path)
+        for row in sensitivity:
+            domains[(row.name, row.edge.name)].append(register.name)
     return domains
 
 
@@ -108,7 +93,7 @@ def main():
     nl = Netlist(sv_code)
     print(f"Netlist: {nl.graph.num_nodes()} nodes, " f"{nl.graph.num_edges()} edges\n")
 
-    domains = clock_domain_map(nl.graph)
+    domains = clock_domain_map(pyslang_netlist.NetlistQuery(nl.graph))
 
     # Stable display order: real clocks first (sorted by name), then any
     # unclocked bucket at the end.

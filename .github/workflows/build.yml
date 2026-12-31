@@ -2,6 +2,8 @@ name: Build and test
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '0 3 * * *'
   push:
     branches: [ "main" ]
   pull_request:
@@ -13,7 +15,7 @@ env:
   CMAKE_BUILD_PARALLEL_LEVEL: 4
 
 jobs:
-  build:
+  linux:
     strategy:
       fail-fast: false
       matrix:
@@ -28,15 +30,10 @@ jobs:
             os: ubuntu-26.04
           - preset: gcc-min
             os: ubuntu-26.04
-          - preset: macos-release
-            os: macos-latest
-          - preset: macos-min
-            os: macos-15
-            xcode: '16.4'
 
     runs-on: ${{ matrix.os }}
 
-    steps:
+    steps: &build-steps
 
     - uses: actions/checkout@v3
       with:
@@ -116,3 +113,21 @@ jobs:
           --build build/clang-release \
           --checks='-modernize-*,-readability-*,-misc-*' \
           --warnings-as-errors='*'
+
+  # macOS runners are too unreliable to gate pull requests on, so these only
+  # run on the schedule or on demand.
+  macos:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - preset: macos-release
+            os: macos-latest
+          - preset: macos-min
+            os: macos-15
+            xcode: '16.4'
+
+    runs-on: ${{ matrix.os }}
+
+    steps: *build-steps

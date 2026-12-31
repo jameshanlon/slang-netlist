@@ -392,6 +392,43 @@ fan_in  = graph.get_comb_fan_in(node)
 black-box coverage API (@c getBlackBoxPaths / @c getBlackBoxCoverage) are
 C++-only and not currently exposed through the Python bindings.
 
+@subsection python-query Running the slang-netlist queries
+
+@c NetlistQuery runs the same queries as the @c slang-netlist command line
+and returns rows rather than nodes. Listing queries take optional
+@c QueryFilters, equivalent to @c --scope and @c --name, and single-node
+queries return @c None if the node does not exist.
+
+@code{.py}
+query = pyslang_netlist.NetlistQuery(graph)
+
+# Registers below a scope (--report-registers --scope m.u0).
+filters = pyslang_netlist.QueryFilters(scopes=["m.u0"])
+for row in query.registers(filters=filters):
+    print(row.name, row.location)
+
+# Named nodes, and combinational fan-out and fan-in.
+rows = query.find("m.*")
+rows = query.find_regex(r"m\.[ab]")
+rows = query.fan_out("m.a")
+rows = query.fan_in("m.b", filters=pyslang_netlist.QueryFilters(names=["m.*"]))
+
+# Clocks and resets gating every node of a name.
+for row in query.sensitivity("m.q"):
+    print(row.name, row.edge, row.location)
+
+# Constants a tied-off node is driven by.
+rows = query.constant_drivers("m.t")
+
+# Per-bit drivers of a range of a signal.
+for row in query.drivers(pyslang_netlist.NodeSpec.parse("m.y[7:4]")):
+    print(row.bounds, row.description, row.location)
+@endcode
+
+Each row's node field (@c node, @c source or @c driver) is the bound node
+subclass, and @c describe_node gives the description shown in the
+@c --drivers table.
+
 @subsection python-pathfinding Path finding
 
 @code{.py}
