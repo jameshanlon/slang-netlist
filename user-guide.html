@@ -278,6 +278,33 @@ Querying the graph</h2>
 <div class="line">fan_out = graph.get_comb_fan_out(node)</div>
 <div class="line">fan_in  = graph.get_comb_fan_in(node)</div>
 </div><!-- fragment --><p><code>NetlistGraph::getBitDrivers</code> (per-bit, non-deduplicated drivers) and the black-box coverage API (<code>getBlackBoxPaths</code> / <code>getBlackBoxCoverage</code>) are C++-only and not currently exposed through the Python bindings.</p>
+<h2 class="doxsection"><a class="anchor" id="python-query"></a>
+Running the slang-netlist queries</h2>
+<p><code>NetlistQuery</code> runs the same queries as the <code>slang-netlist</code> command line and returns rows rather than nodes. Listing queries take optional <code>QueryFilters</code>, equivalent to <code>--scope</code> and <code>--name</code>, and single-node queries return <code>None</code> if the node does not exist.</p>
+<div class="fragment"><div class="line">query = pyslang_netlist.NetlistQuery(graph)</div>
+<div class="line"> </div>
+<div class="line"><span class="comment"># Registers below a scope (--report-registers --scope m.u0).</span></div>
+<div class="line">filters = pyslang_netlist.QueryFilters(scopes=[<span class="stringliteral">&quot;m.u0&quot;</span>])</div>
+<div class="line"><span class="keywordflow">for</span> row <span class="keywordflow">in</span> query.registers(filters=filters):</div>
+<div class="line">    print(row.name, row.location)</div>
+<div class="line"> </div>
+<div class="line"><span class="comment"># Named nodes, and combinational fan-out and fan-in.</span></div>
+<div class="line">rows = query.find(<span class="stringliteral">&quot;m.*&quot;</span>)</div>
+<div class="line">rows = query.find_regex(<span class="stringliteral">r&quot;m\.[ab]&quot;</span>)</div>
+<div class="line">rows = query.fan_out(<span class="stringliteral">&quot;m.a&quot;</span>)</div>
+<div class="line">rows = query.fan_in(<span class="stringliteral">&quot;m.b&quot;</span>, filters=pyslang_netlist.QueryFilters(names=[<span class="stringliteral">&quot;m.*&quot;</span>]))</div>
+<div class="line"> </div>
+<div class="line"><span class="comment"># Clocks and resets gating every node of a name.</span></div>
+<div class="line"><span class="keywordflow">for</span> row <span class="keywordflow">in</span> query.sensitivity(<span class="stringliteral">&quot;m.q&quot;</span>):</div>
+<div class="line">    print(row.name, row.edge, row.location)</div>
+<div class="line"> </div>
+<div class="line"><span class="comment"># Constants a tied-off node is driven by.</span></div>
+<div class="line">rows = query.constant_drivers(<span class="stringliteral">&quot;m.t&quot;</span>)</div>
+<div class="line"> </div>
+<div class="line"><span class="comment"># Per-bit drivers of a range of a signal.</span></div>
+<div class="line"><span class="keywordflow">for</span> row <span class="keywordflow">in</span> query.drivers(pyslang_netlist.NodeSpec.parse(<span class="stringliteral">&quot;m.y[7:4]&quot;</span>)):</div>
+<div class="line">    print(row.bounds, row.description, row.location)</div>
+</div><!-- fragment --><p>Each row's node field (<code>node</code>, <code>source</code> or <code>driver</code>) is the bound node subclass, and <code>describe_node</code> gives the description shown in the <code>--drivers</code> table.</p>
 <h2 class="doxsection"><a class="anchor" id="python-pathfinding"></a>
 Path finding</h2>
 <div class="fragment"><div class="line">finder = pyslang_netlist.PathFinder()</div>

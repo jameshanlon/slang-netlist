@@ -30,5 +30,6 @@ var searchData=
   ['resolveassignbits_27',['resolveAssignBits',['../structslang_1_1netlist_1_1BuilderOptions.html#ae51531472066ce7f5637daf9b2cad576',1,'slang::netlist::BuilderOptions']]],
   ['reuseoraddedge_28',['reuseOrAddEdge',['../classslang_1_1netlist_1_1Node.html#a9a0a57374e7903b9877c401247f35ea7',1,'slang::netlist::Node']]],
   ['reverse_29',['reverse',['../classslang_1_1netlist_1_1NetlistPath.html#a18d5848e26ade205072a0b590b7cd360',1,'slang::netlist::NetlistPath']]],
-  ['row_30',['Row',['../structslang_1_1netlist_1_1Utilities.html#a4b0bf762ffe3b344565f5da7e9114e00',1,'slang::netlist::Utilities']]]
+  ['row_30',['Row',['../structslang_1_1netlist_1_1Utilities.html#a4b0bf762ffe3b344565f5da7e9114e00',1,'slang::netlist::Utilities']]],
+  ['running_20the_20slang_20netlist_20queries_31',['Running the slang-netlist queries',['../user-guide.html#python-query',1,'']]]
 ];

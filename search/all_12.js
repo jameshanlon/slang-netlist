@@ -17,12 +17,13 @@ var searchData=
   ['the_20graph_14',['Querying the graph',['../user-guide.html#python-querying',1,'']]],
   ['the_20lowering_20mechanism_15',['The lowering mechanism',['../developer-guide.html#internals-operations-mechanism',1,'']]],
   ['the_20python_20package_16',['Installing the Python package',['../user-guide.html#install-pypi',1,'']]],
-  ['threading_17',['Threading',['../user-guide.html#perf-threads',1,'']]],
-  ['tooling_18',['Tooling',['../developer-guide.html#arch-tooling',1,'']]],
-  ['topair_19',['toPair',['../structslang_1_1netlist_1_1DriverBitRange.html#a29c71a0bda8f14f1361f2066a03fec89',1,'slang::netlist::DriverBitRange']]],
-  ['tostring_20',['toString',['../structslang_1_1netlist_1_1TextLocation.html#ab315599c17d7d2a35e1c56233d3148d4',1,'slang::netlist::TextLocation::toString()'],['../namespaceslang_1_1netlist.html#a900f7b5300444205760f61d685418186',1,'slang::netlist::toString(OperationKind kind) -&gt; std::string_view']]],
-  ['tosymbol_21',['toSymbol',['../namespaceslang_1_1netlist.html#a3eac3359ab65e3573b3a9b13e33c60dd',1,'slang::netlist']]],
-  ['totalseconds_22',['totalSeconds',['../structslang_1_1netlist_1_1BuildProfile.html#a10cdcbda594d55b44dae0e6bf0d02316',1,'slang::netlist::BuildProfile']]],
-  ['tuning_23',['Performance tuning',['../user-guide.html#performance',1,'']]],
-  ['type_24',['type',['../structslang_1_1report_1_1VariableInfo.html#a0a1867bf0c50df57e01aff35b2ec1f47',1,'slang::report::VariableInfo']]]
+  ['the_20slang_20netlist_20queries_17',['Running the slang-netlist queries',['../user-guide.html#python-query',1,'']]],
+  ['threading_18',['Threading',['../user-guide.html#perf-threads',1,'']]],
+  ['tooling_19',['Tooling',['../developer-guide.html#arch-tooling',1,'']]],
+  ['topair_20',['toPair',['../structslang_1_1netlist_1_1DriverBitRange.html#a29c71a0bda8f14f1361f2066a03fec89',1,'slang::netlist::DriverBitRange']]],
+  ['tostring_21',['toString',['../structslang_1_1netlist_1_1TextLocation.html#ab315599c17d7d2a35e1c56233d3148d4',1,'slang::netlist::TextLocation::toString()'],['../namespaceslang_1_1netlist.html#a900f7b5300444205760f61d685418186',1,'slang::netlist::toString(OperationKind kind) -&gt; std::string_view']]],
+  ['tosymbol_22',['toSymbol',['../namespaceslang_1_1netlist.html#a3eac3359ab65e3573b3a9b13e33c60dd',1,'slang::netlist']]],
+  ['totalseconds_23',['totalSeconds',['../structslang_1_1netlist_1_1BuildProfile.html#a10cdcbda594d55b44dae0e6bf0d02316',1,'slang::netlist::BuildProfile']]],
+  ['tuning_24',['Performance tuning',['../user-guide.html#performance',1,'']]],
+  ['type_25',['type',['../structslang_1_1report_1_1VariableInfo.html#a0a1867bf0c50df57e01aff35b2ec1f47',1,'slang::report::VariableInfo']]]
 ];

@@ -43,6 +43,7 @@ var NAVTREE =
       [ "Python bindings", "user-guide.html#python-bindings", [
         [ "Building a graph", "user-guide.html#python-building", null ],
         [ "Querying the graph", "user-guide.html#python-querying", null ],
+        [ "Running the slang-netlist queries", "user-guide.html#python-query", null ],
         [ "Path finding", "user-guide.html#python-pathfinding", null ],
         [ "Iterating over nodes", "user-guide.html#python-iterating", null ]
       ] ],
