@@ -8,7 +8,33 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 
 ## [Unreleased]
 
+Library features:
+* Add `NetlistQuery`, which runs the `slang-netlist` queries (registers,
+  find, fan-in and fan-out, sensitivity, constant and per-bit drivers) and
+  returns structured rows, so they can be used without the CLI.
+  `QueryFilters` applies the `--scope` and `--name` filters and `NodeSpec`
+  parses `name[hi:lo]`.
+
+Library changes:
+* Keep a control dependency and a data dependency between the same pair of
+  nodes on separate edges. The control dependency was absorbed into the data
+  edge, so it could not be told apart from it.
+* Remove the `drain_pending_rvalues_seconds` and `drain_merges_seconds`
+  fields from `--stats-json`, which were always zero.
+* Share driver maps between the flow states of a procedural block until one
+  of them is written, so a branch no longer copies every value the block has
+  seen. Blocks with many branches, such as unrolled nested loops, build
+  several times faster.
+
 Bug fixes:
+* Read an assignment's right-hand side before driving its target, so
+  `t = t & b` no longer reports a false self-loop.
+* Fix a false dependency on a later write when a block defines the top bit
+  of a value on its own, as in `p[2] = 1'b0`.
+* Treat a block clocked by a select, member or expression event, such as
+  `@(posedge clks[0])`, as sequential rather than combinational.
+* Keep only the selected arm of a `?:` with a constant condition when
+  resolving assignments bit by bit.
 * Record the drivers in the body of a `for` loop that the data flow analysis
   cannot unroll, such as one over a static loop variable or with a
   non-constant bound. The body was analysed and then discarded, so
@@ -24,6 +50,9 @@ Bug fixes:
 * Model `x++`, `++x`, `x--` and `--x` as writes of their operand. They were
   recorded only as reads, so `t = a; t++; y = t;` reported a combinational
   loop through `t = a` and left the increment out of the path to `y`.
+* Read the target of a compound assignment such as `x += y`.
+* Drive a read from an earlier definition in the block that only partly
+  overlaps it.
 * Resolve `&`, `|`, `^`, `~^` and `~` bit by bit, and drop the operands of
   `&` and `|` at bits where a constant decides the result. Every bit of a
   masked expression such as `({2{p}} & 2'b01) | ({2{q}} & 2'b10)` depended on
@@ -35,6 +64,10 @@ Bug fixes:
   driver, as for other sign extensions. (#190, @xzifork)
 * Keep the dependencies of a streaming concatenation, string or unpacked value
   that is cast to an integral type, as in `t8'({<<{b}})`. (#190, @xzifork)
+* Connect the signals an `iff` qualifier reads, as in
+  `@(posedge clk iff en)`, to the register it gates.
+* Skip dead operands of constant `?:`, `&&`, `||` and `->` expressions in
+  port connections.
 
 ## [v0.14.0]
 
@@ -48,11 +81,6 @@ Python bindings:
 
 Library changes:
 * Pin slang to the v12.2 release.
-* Keep a control dependency and a data dependency between the same pair of
-  nodes on separate edges. The control dependency was absorbed into the data
-  edge, so it could not be told apart from it.
-* Remove the `drain_pending_rvalues_seconds` and `drain_merges_seconds`
-  fields from `--stats-json`, which were always zero.
 
 Bug fixes:
 * Report the project version from `--version` in `slang-netlist` and
