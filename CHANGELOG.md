@@ -20,6 +20,7 @@ Bug fixes:
 * Record the sensitivity of a block clocked through a modport port, such as
   `always_ff @(posedge b.clk)`. The clock was looked up on the port rather
   than on the interface variable it refers to, so the flop had no clock edge.
+  (#181, @ozkanerbatuhan)
 * Model `x++`, `++x`, `x--` and `--x` as writes of their operand. They were
   recorded only as reads, so `t = a; t++; y = t;` reported a combinational
   loop through `t = a` and left the increment out of the path to `y`.
@@ -28,11 +29,12 @@ Bug fixes:
   masked expression such as `({2{p}} & 2'b01) | ({2{q}} & 2'b10)` depended on
   every bit of its operands, which reported false combinational loops. With
   `--expand-operations` these operators are still treated as a whole.
+  (#190, @xzifork)
 * Sign extend a signed operand that is cast to a wider unsigned type, as in
   `t4'(n)`. Its extension bits were recorded as constant zeros and now have no
-  driver, as for other sign extensions.
+  driver, as for other sign extensions. (#190, @xzifork)
 * Keep the dependencies of a streaming concatenation, string or unpacked value
-  that is cast to an integral type, as in `t8'({<<{b}})`.
+  that is cast to an integral type, as in `t8'({<<{b}})`. (#190, @xzifork)
 
 ## [v0.14.0]
 
@@ -96,9 +98,10 @@ Python bindings:
 Bug fixes:
 * Depend on the index of a non-constant select, and on every bit it may
   address: `assign y = r[sel]` previously depended only on `r[0]`, and
-  `q[i*8 +: 8] <= d` drove only `q[7:0]`.
+  `q[i*8 +: 8] <= d` drove only `q[7:0]`. (#138, @raylei50653)
 * Keep earlier definitions of a vector written through a non-constant select
   in a procedural block, since such a write may leave any bit untouched.
+  (#138, @raylei50653)
 * Fix a crash, and drivers reported against the wrong bits, when a write
   lands inside an already-driven range and a later write overlaps part of it.
 * Escape special characters in DOT labels, so designs using escaped
@@ -127,7 +130,7 @@ Bug fixes:
 Library features:
 * Add `NetlistGraph::getDrivers(NetlistNode const&)`, returning the unique
   immediate drivers of any node, including those without a symbol and bit
-  range such as `Assignment` and `Conditional`.
+  range such as `Assignment` and `Conditional`. (#96, @Intuity)
 
 Driver features:
 * Report netlist node and edge counts in `--stats` and `--stats-json`.
@@ -137,10 +140,10 @@ Python bindings:
   objects can be passed between the two extensions. The `nanobind-backend`
   package is now a runtime dependency.
 * Add a `pyproject.toml` so the bindings can be built and installed as a
-  Python package dependency.
-* Add `NetlistGraph.get_drivers(node)`.
+  Python package dependency. (#92, @Intuity)
+* Add `NetlistGraph.get_drivers(node)`. (#96, @Intuity)
 * Add `NetlistNode.get_location()`, returning a `(file, line, column)` tuple
-  or `None`.
+  or `None`. (#98, @Intuity)
 
 Bug fixes:
 * Create dependency edges for nets declared with an initialiser
@@ -384,7 +387,7 @@ Python bindings:
 
 Bug fixes:
 * Fix non-blocking assignment assertion.
-* Fix Python netlist builder setup.
+* Fix Python netlist builder setup. (#63, @sai-cogni)
 * Fix GCC build.
 
 ## [v0.4.0] 2026-03-15
