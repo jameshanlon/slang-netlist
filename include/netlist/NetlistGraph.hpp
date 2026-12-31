@@ -174,15 +174,40 @@ public:
            });
   }
 
+  /// Add a dependency from @p source to @p target that carries no driven
+  /// symbol, such as a condition controlling a statement. Reuses an existing
+  /// unannotated edge between the two nodes where one is found.
+  ///
+  /// Thread safety: safe to call concurrently.
+  auto addDependency(NetlistNode &source, NetlistNode &target) -> NetlistEdge &;
+
+  /// Add a dependency from @p source to @p target annotated with the driven
+  /// @p symbol over @p bounds and with @p edgeKind. The range is clipped to
+  /// the source node's own bounds where they overlap.
+  ///
+  /// The annotation is merged into an existing edge only if that edge
+  /// carries the same symbol and edge kind over a contiguous range;
+  /// otherwise a parallel edge is added. An annotated dependency never
+  /// shares an edge with an unannotated one, so the edge set after
+  /// mergeParallelEdges does not depend on the order of insertion. A null
+  /// @p symbol adds an unannotated dependency.
+  ///
+  /// Thread safety: safe to call concurrently.
+  auto addDependency(NetlistNode &source, NetlistNode &target,
+                     SymbolReference const *symbol, DriverBitRange bounds,
+                     ast::EdgeKind edgeKind = ast::EdgeKind::None)
+      -> NetlistEdge &;
+
   /// Collapse parallel edges that carry abutting or overlapping ranges of
   /// the same symbol into one edge spanning the union of their ranges.
   ///
   /// Only edges sharing a source, a target, a symbol and an edge kind are
-  /// combined, so connectivity is unchanged. Run as the last step of build(),
-  /// where it establishes the invariant that each (source, target, symbol,
-  /// edge kind) relation holds one edge per maximal contiguous range,
-  /// regardless of the order in which those ranges were emitted. Edges added
-  /// afterwards may break that invariant.
+  /// combined, so connectivity is unchanged. Duplicate unannotated edges
+  /// between the same pair of nodes are also collapsed into one. Run as the
+  /// last step of build(), where it establishes the invariant that each
+  /// (source, target, symbol, edge kind) relation holds one edge per maximal
+  /// contiguous range, regardless of the order in which those ranges were
+  /// emitted. Edges added afterwards may break that invariant.
   void mergeParallelEdges();
 
   /// Return the profiling data from the last build() call.

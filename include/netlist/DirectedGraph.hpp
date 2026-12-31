@@ -159,11 +159,31 @@ public:
   /// Thread safety: safe to call concurrently, including between the same
   /// pair of nodes in both directions.
   auto getOrAddEdge(NodeType &targetNode) -> EdgeType & {
+    return reuseOrAddEdge(
+        targetNode, [](EdgeType const &) { return true; }, [](EdgeType &) {});
+  }
+
+  /// Return the first edge from this node to @p targetNode if @p reuse
+  /// accepts it, and otherwise append a new edge and pass it to @p init.
+  /// Both callbacks run with the edge mutexes of both endpoints held, so
+  /// they may read and write the edge's attributes.
+  ///
+  /// Thread safety: safe to call concurrently, including between the same
+  /// pair of nodes in both directions.
+  template <typename Reuse, typename Init>
+  auto reuseOrAddEdge(NodeType &targetNode, Reuse reuse, Init init)
+      -> EdgeType & {
     return withEndpointsLocked(targetNode, [&] {
-      if (auto *existing = lookupOutEdge(targetNode); existing != nullptr) {
+      auto *existing = lookupOutEdge(targetNode);
+      if (existing != nullptr && reuse(*existing)) {
         return existing;
       }
-      return appendEdge(targetNode);
+      if (existing != nullptr) {
+        parallelOutEdges = true;
+      }
+      auto *edge = appendEdge(targetNode);
+      init(*edge);
+      return edge;
     });
   }
 
@@ -294,10 +314,10 @@ protected:
   /// the lazily-allocated @c outEdgeIndex map.
   static constexpr size_t outEdgeIndexThreshold = 16;
 
-  /// Set whenever addEdge is used, whether or not an edge to the target
-  /// already existed, since that is the only way a second edge to the same
-  /// target can appear. Written under edgeMutex, so only safe to read once
-  /// construction has completed.
+  /// Set whenever a second edge to the same target may have been added:
+  /// on every addEdge, and when reuseOrAddEdge declines an existing edge.
+  /// Written under edgeMutex, so only safe to read once construction has
+  /// completed.
   bool parallelOutEdges{false};
 
   // As the default implementation use address comparison for equality.

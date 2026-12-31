@@ -86,42 +86,6 @@ void NetlistBuilder::build(const ast::Symbol &root) { pipeline.run(root); }
 
 void NetlistBuilder::finalize() { pipeline.finalize(); }
 
-void NetlistBuilder::addDependency(NetlistNode &source, NetlistNode &target) {
-  source.getOrAddEdge(target);
-}
-
-void NetlistBuilder::addDependency(NetlistNode &source, NetlistNode &target,
-                                   SymbolReference const *symbol,
-                                   DriverBitRange bounds,
-                                   ast::EdgeKind edgeKind) {
-
-  // Retrieve the bounds of the driving node, if any.
-  auto nodeBounds = source.getBounds();
-
-  // By default, use the specified bounds for the edge.
-  auto edgeBounds = bounds;
-
-  // If the source node has specific bounds, intersect them with the specified
-  // bounds to determine the actual driven range.
-  if (nodeBounds.has_value() && bounds.overlaps(ConstantRange(*nodeBounds))) {
-    auto newRange = bounds.intersect(ConstantRange(*nodeBounds));
-    edgeBounds = {newRange.lower(), newRange.upper()};
-  }
-
-  DEBUG_PRINT("New edge {} from node {} to node {} via {}{}\n",
-              toString(edgeKind), source.ID, target.ID,
-              symbol != nullptr ? symbol->hierarchicalPath : std::string{},
-              toString(edgeBounds));
-
-  auto &edge = source.getOrAddEdge(target);
-  if (!edge.setVariable(symbol, edgeBounds, edgeKind)) {
-    // The existing edge describes a different symbol or edge kind, or a
-    // range of this symbol that is not contiguous with it; each of those
-    // needs an edge of its own. Phase 5 merges any that turn out to abut.
-    source.addEdge(target).setVariable(symbol, edgeBounds, edgeKind);
-  }
-}
-
 auto NetlistBuilder::getDriverPathName(ast::ValueSymbol const &symbol,
                                        analysis::ValueDriver const &driver)
     -> std::string {
@@ -303,19 +267,17 @@ void NetlistBuilder::addRvalue(ast::EvalContext &evalCtx,
                                DriverBitRange bounds, NetlistNode *node,
                                ast::EdgeKind edgeKind) {
 
-  // For rvalues that are via a modport port, resolve the interface variables
-  // they are driven from and defer each one to the pending-rvalue queue,
-  // like any other r-value (see VariableTracker::lookup for why an eager
-  // lookup here would be unsafe).
+  // An rvalue via a modport port reads the interface variables it resolves
+  // to.
   if (symbol.kind == ast::SymbolKind::ModportPort && node != nullptr) {
     for (auto &var : resolveInterfaceRef(
              evalCtx, symbol.as<ast::ModportPortSymbol>(), lsp)) {
-      pendingQueue.enqueue(var.symbol, lsp, var.bounds, node, edgeKind);
+      barrier.deferRvalue(var.symbol, lsp, var.bounds, node, edgeKind);
     }
     return;
   }
 
-  pendingQueue.enqueue(symbol, lsp, bounds, node, edgeKind);
+  barrier.deferRvalue(symbol, lsp, bounds, node, edgeKind);
 }
 
 void NetlistBuilder::hookupOutputPort(ast::ValueSymbol const &symbol,
@@ -331,17 +293,14 @@ void NetlistBuilder::hookupOutputPort(ast::ValueSymbol const &symbol,
       return;
     }
 
-    // Lookup the port node in the graph. Safe to do eagerly here, unlike
-    // the modport lookup above (see VariableTracker::lookup).
-    //
     // The interval map may have split a single contiguous driver range into
     // smaller sub-intervals (because another driver overwrote/merged part
     // of it), so an exact-bounds lookup can miss. Fall back to any port
     // node for this port whose bounds contain the sub-interval.
     const ast::PortSymbol *portSymbol = portBackRef->port;
-    NetlistNode *portNode = getVariable(*portSymbol, bounds);
+    NetlistNode *portNode = barrier.lookupPort(*portSymbol, bounds);
     if (portNode == nullptr) {
-      for (auto *candidate : getVariable(*portSymbol)) {
+      for (auto *candidate : barrier.lookupPort(*portSymbol)) {
         auto candidateBounds = candidate->getBounds();
         if (candidateBounds.has_value() &&
             ConstantRange(*candidateBounds).contains(bounds)) {
@@ -434,22 +393,19 @@ void NetlistBuilder::mergeDrivers(DataFlowAnalysis &dfa,
         }
 
         // Connect the driver to the node standing for the variable's
-        // storage, if one exists over the same range. The lookup is
-        // deferred because a block still running may be about to create
-        // that node, which would otherwise make the result depend on the
-        // order Phase 2 happened to schedule the blocks in.
+        // storage, if one exists over the same range.
         if (symbol->kind == ast::SymbolKind::ModportPort) {
           // Resolve the interface variables that are driven by a modport
           // port symbol, which needs this block's evaluation context.
           for (auto &var : resolveInterfaceRef(
                    evalCtx, symbol->as<ast::ModportPortSymbol>(),
                    *driver.lsp)) {
-            pendingQueue.enqueueVariableHookup(*driver.node, var.symbol,
-                                               var.bounds, symRef);
+            barrier.deferVariableHookup(*driver.node, var.symbol, var.bounds,
+                                        symRef);
           }
         } else if (symbol->kind == ast::SymbolKind::Variable) {
-          pendingQueue.enqueueVariableHookup(*driver.node, *symbol, it.bounds(),
-                                             symRef);
+          barrier.deferVariableHookup(*driver.node, *symbol, it.bounds(),
+                                      symRef);
         }
       }
     }

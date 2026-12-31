@@ -367,7 +367,7 @@ void PortConnectionHandler::handlePortConnection(
 void PortConnectionHandler::handlePortConnectionLegacy(
     ast::PortSymbol const &port, ast::Expression const &expr, bool isOutput,
     ast::EvalContext &evalCtx) {
-  auto portNodes = builder.getVariable(port);
+  auto portNodes = builder.barrier.lookupPort(port);
   DEBUG_PRINT("Port {} has {} nodes\n", port.name, portNodes.size());
 
   // Visit all LSPs in the connection expression.
@@ -416,7 +416,7 @@ auto PortConnectionHandler::buildPortSliceList(ast::PortSymbol const &symbol)
   // contain it. Segments with no covering node are left as an Opaque slice
   // referencing a dummy expression — but in practice `handle(PortSymbol)`
   // always registers nodes for the full port type, so such gaps don't occur.
-  auto nodes = builder.getVariable(symbol);
+  auto nodes = builder.barrier.lookupPort(symbol);
 
   uint64_t fullWidth = symbol.getType().getSelectableWidth();
 

@@ -67,7 +67,7 @@ auto NodeFactory::createPort(ast::PortSymbol const &symbol,
   auto &node = builder.graph.addNode(
       std::make_unique<Port>(ref->name, ref->hierarchicalPath, ref->location,
                              symbol.direction, bounds));
-  builder.variables.insert(symbol, bounds, node);
+  builder.barrier.addVariableNode(symbol, bounds, node);
   return node;
 }
 
@@ -76,7 +76,7 @@ auto NodeFactory::createVariable(ast::VariableSymbol const &symbol,
   auto const *ref = builder.toSymbolRef(symbol);
   auto &node = builder.graph.addNode(std::make_unique<Variable>(
       ref->name, ref->hierarchicalPath, ref->location, bounds));
-  builder.variables.insert(symbol, bounds, node);
+  builder.barrier.addVariableNode(symbol, bounds, node);
   return node;
 }
 
@@ -86,7 +86,7 @@ auto NodeFactory::createState(ast::ValueSymbol const &symbol,
   auto node = std::make_unique<State>(symRef->name, symRef->hierarchicalPath,
                                       symRef->location, bounds);
   auto &ref = builder.graph.addNode(std::move(node));
-  builder.variables.insert(symbol, bounds, ref);
+  builder.barrier.addVariableNode(symbol, bounds, ref);
   return ref;
 }
 

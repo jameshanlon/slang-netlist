@@ -639,11 +639,6 @@ auto main(int argc, char **argv) -> int {
       writer.writeProperty("phase5_merge_edges_seconds");
       writer.writeValue(bp.phase5_mergeEdgesSeconds);
 
-      writer.writeProperty("drain_pending_rvalues_seconds");
-      writer.writeValue(bp.drain_pendingRValuesSeconds);
-      writer.writeProperty("drain_merges_seconds");
-      writer.writeValue(bp.drain_mergesSeconds);
-
       writer.writeProperty("deferred_block_count");
       writer.writeValue(static_cast<int64_t>(bp.deferredBlockCount));
       writer.writeProperty("deferred_pending_rvalue_count");

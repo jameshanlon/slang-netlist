@@ -15,10 +15,9 @@
 #include "BuildPipeline.hpp"
 #include "CanonicalBodyResolver.hpp"
 #include "NodeFactory.hpp"
-#include "PendingRvalueQueue.hpp"
+#include "PhaseBarrier.hpp"
 #include "PortConnectionHandler.hpp"
 #include "ValueTracker.hpp"
-#include "VariableTracker.hpp"
 
 #include "netlist/BuildProfile.hpp"
 #include "netlist/BuilderOptions.hpp"
@@ -67,9 +66,6 @@ class NetlistBuilder
   // collecting phase, but read by the parallel DFA tasks afterwards.
   BumpAllocator netInitAllocator;
 
-  // Track netlist nodes that represent ranges of variables.
-  VariableTracker variables;
-
   /// Caller-supplied build options.
   BuilderOptions options;
 
@@ -85,9 +81,11 @@ class NetlistBuilder
   /// cut registry) and dispatches port wiring.
   PortConnectionHandler portHandler{*this};
 
-  /// Owns the pending-rvalue queue and resolves it into edges in
-  /// Phase 4.
-  PendingRvalueQueue pendingQueue{*this};
+  /// Holds the nodes standing for each variable and the lookups of them
+  /// deferred until every block has run.
+  PhaseBarrier barrier{graph, drivers, options, [this](ast::Symbol const &sym) {
+                         return toSymbolRef(sym);
+                       }};
 
   /// Orchestrator for the four build phases.
   BuildPipeline pipeline{*this};
@@ -99,7 +97,6 @@ class NetlistBuilder
 
   friend class NodeFactory;
   friend class PortConnectionHandler;
-  friend class PendingRvalueQueue;
   friend class BuildPipeline;
   friend class OperationLowering;
 
@@ -201,23 +198,18 @@ private:
   static auto collectSensitivity(ast::ProceduralBlockSymbol const &symbol)
       -> Sensitivity;
 
-  auto getVariable(ast::Symbol const &symbol, DriverBitRange bounds)
-      -> NetlistNode * {
-    return variables.lookup(symbol, bounds);
+  /// Add an unannotated dependency between two nodes in the netlist.
+  void addDependency(NetlistNode &source, NetlistNode &target) {
+    graph.addDependency(source, target);
   }
 
-  auto getVariable(ast::Symbol const &symbol) -> std::vector<NetlistNode *> {
-    return variables.lookup(symbol);
-  }
-
-  /// Add a dependency between two nodes in the netlist.
-  void addDependency(NetlistNode &source, NetlistNode &target);
-
-  /// Add a dependency between two nodes in the netlist.
-  /// Specify the symbol and bounds that are being driven to annotate the edge.
+  /// Add a dependency between two nodes in the netlist, annotated with the
+  /// symbol and bounds being driven.
   void addDependency(NetlistNode &source, NetlistNode &target,
                      SymbolReference const *symbol, DriverBitRange bounds,
-                     ast::EdgeKind edgeKind = ast::EdgeKind::None);
+                     ast::EdgeKind edgeKind = ast::EdgeKind::None) {
+    graph.addDependency(source, target, symbol, bounds, edgeKind);
+  }
 
   /// Add a list of drivers to the target node. Annotate the edges with the
   /// driven symbol, its bounds and @p edgeKind.
@@ -249,11 +241,11 @@ private:
                            ast::Expression const &lsp)
       -> std::vector<InterfaceVarBounds>;
 
-  /// Add an R-value to a pending list to be processed once all drivers have
-  /// been visited. Every r-value, including one reached via a modport, is
-  /// enqueued onto `pendingQueue` for Phase 4 resolution. @p edgeKind is
-  /// forwarded to the resolved edge; it is `None` for ordinary r-values and
-  /// the event's edge for procedural-block sensitivity signals.
+  /// Defer an R-value until every block has contributed its drivers. An
+  /// R-value reached via a modport is deferred for each interface variable
+  /// it resolves to. @p edgeKind is forwarded to the resolved edge; it is
+  /// `None` for ordinary r-values and the event's edge for procedural-block
+  /// sensitivity signals.
   void addRvalue(ast::EvalContext &evalCtx, ast::ValueSymbol const &symbol,
                  ast::Expression const &lsp, DriverBitRange bounds,
                  NetlistNode *node,

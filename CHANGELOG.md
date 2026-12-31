@@ -46,6 +46,11 @@ Python bindings:
 
 Library changes:
 * Pin slang to the v12.2 release.
+* Keep a control dependency and a data dependency between the same pair of
+  nodes on separate edges. The control dependency was absorbed into the data
+  edge, so it could not be told apart from it.
+* Remove the `drain_pending_rvalues_seconds` and `drain_merges_seconds`
+  fields from `--stats-json`, which were always zero.
 
 Bug fixes:
 * Report the project version from `--version` in `slang-netlist` and

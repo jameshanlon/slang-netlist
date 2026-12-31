@@ -13,13 +13,9 @@ struct BuildProfile {
   double phase4_rvalueSeconds = 0;     // Sequential pending R-value resolution
   double phase5_mergeEdgesSeconds = 0; // Sequential merge of parallel edges
 
-  // Drain sub-phase timings (seconds).
-  double drain_pendingRValuesSeconds = 0;
-  double drain_mergesSeconds = 0;
-
   // Work item counts.
   size_t deferredBlockCount = 0;
-  size_t deferredPendingRValueCount = 0;
+  size_t deferredPendingRValueCount = 0; // R-values resolved in Phase 4
 
   // Per-task timing statistics (seconds).
   double taskMinSeconds = 0;

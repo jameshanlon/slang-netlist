@@ -1,5 +1,7 @@
 #include "Test.hpp"
 
+#include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -36,8 +38,9 @@ struct MergeTest {
                         SymbolReference const *edgeSymbol, Range range,
                         ast::EdgeKind edgeKind = ast::EdgeKind::None) {
     auto &edge = graph.addEdge(source, target);
-    edge.setVariable(edgeSymbol, DriverBitRange{range.first, range.second},
-                     edgeKind);
+    edge.symbol = edgeSymbol;
+    edge.bounds = DriverBitRange{range.first, range.second};
+    edge.edgeKind = edgeKind;
   }
 
   void addAnnotatedEdge(Range range) { addAnnotatedEdge(a, b, symbol, range); }
@@ -139,4 +142,107 @@ TEST_CASE("Merge edges: distinct targets are kept apart", "[MergeEdges]") {
   CHECK(test.graph.numEdges() == 2);
   CHECK(test.b.inDegree() == 1);
   CHECK(c.inDegree() == 1);
+}
+
+TEST_CASE("Merge edges: duplicate unannotated edges collapse", "[MergeEdges]") {
+  MergeTest test;
+  test.graph.addEdge(test.a, test.b);
+  test.graph.addEdge(test.a, test.b);
+
+  test.graph.mergeParallelEdges();
+
+  CHECK(test.a.outDegree() == 1);
+  CHECK(test.b.inDegree() == 1);
+}
+
+TEST_CASE("Add dependency: annotated and unannotated edges are kept apart",
+          "[MergeEdges]") {
+  MergeTest test;
+
+  SECTION("unannotated first") {
+    test.graph.addDependency(test.a, test.b);
+    test.graph.addDependency(test.a, test.b, test.symbol, {0, 3});
+  }
+
+  SECTION("annotated first") {
+    test.graph.addDependency(test.a, test.b, test.symbol, {0, 3});
+    test.graph.addDependency(test.a, test.b);
+  }
+
+  CHECK(test.outEdgeRanges(test.a) == std::vector<Range>{{0, 3}});
+  CHECK(test.a.outDegree() == 2);
+}
+
+TEST_CASE("Add dependency: the range is clipped to the source's bounds",
+          "[MergeEdges]") {
+  MergeTest test;
+  auto &slice = test.graph.addNode(std::make_unique<Variable>(
+      "s", "s", TextLocation{}, DriverBitRange{4, 7}));
+  test.graph.addDependency(slice, test.b, test.symbol, {0, 15});
+
+  CHECK(test.outEdgeRanges(slice) == std::vector<Range>{{4, 7}});
+}
+
+TEST_CASE("Add dependency: the edge set does not depend on insertion order",
+          "[MergeEdges]") {
+  SymbolReference const *other = nullptr;
+
+  // Indices into the dependencies added by `add`, permuted below.
+  std::vector<int> order{0, 1, 2, 3, 4, 5};
+  auto add = [&](MergeTest &test, int index) {
+    auto &g = test.graph;
+    switch (index) {
+    case 0:
+      g.addDependency(test.a, test.b);
+      break;
+    case 1:
+      g.addDependency(test.a, test.b, test.symbol, {0, 3});
+      break;
+    case 2:
+      g.addDependency(test.a, test.b, test.symbol, {8, 11});
+      break;
+    case 3:
+      g.addDependency(test.a, test.b, test.symbol, {4, 7});
+      break;
+    case 4:
+      g.addDependency(test.a, test.b, other, {0, 3});
+      break;
+    default:
+      g.addDependency(test.a, test.b, test.symbol, {0, 0},
+                      ast::EdgeKind::PosEdge);
+      break;
+    }
+  };
+
+  // Each edge as (has symbol, symbol path, edge kind, range), sorted.
+  using Key = std::tuple<bool, std::string, ast::EdgeKind, Range>;
+  auto edgeSet = [](NetlistNode const &node) {
+    std::vector<Key> result;
+    for (auto const &edge : node.getOutEdges()) {
+      result.emplace_back(
+          edge->hasSymbol(),
+          edge->hasSymbol() ? edge->symbol->hierarchicalPath : std::string{},
+          edge->edgeKind, edge->hasSymbol() ? edge->bounds.toPair() : Range{});
+    }
+    std::ranges::sort(result);
+    return result;
+  };
+
+  std::vector<Key> expected;
+  do {
+    MergeTest test;
+    other = test.intern("b");
+    for (auto index : order) {
+      add(test, index);
+    }
+    test.graph.mergeParallelEdges();
+
+    auto actual = edgeSet(test.a);
+    if (expected.empty()) {
+      expected = actual;
+      // One unannotated edge, a's merged range, b, and the clock edge.
+      CHECK(expected.size() == 4);
+    }
+    CHECK(actual == expected);
+  } while (std::ranges::next_permutation(order).found);
 }
