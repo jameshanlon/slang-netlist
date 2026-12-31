@@ -3,8 +3,6 @@ var structslang_1_1netlist_1_1BuildProfile =
     [ "totalSeconds", "structslang_1_1netlist_1_1BuildProfile.html#a10cdcbda594d55b44dae0e6bf0d02316", null ],
     [ "deferredBlockCount", "structslang_1_1netlist_1_1BuildProfile.html#a5f2a3be651fbfc12bc9b28ee14141301", null ],
     [ "deferredPendingRValueCount", "structslang_1_1netlist_1_1BuildProfile.html#a276ba9f718e1d014c8bcd0a71b6bf3ca", null ],
-    [ "drain_mergesSeconds", "structslang_1_1netlist_1_1BuildProfile.html#ad5d340d1440054ecefc39e6b0174a38d", null ],
-    [ "drain_pendingRValuesSeconds", "structslang_1_1netlist_1_1BuildProfile.html#acb027144f570ee27c4536d8c1497a4f5", null ],
     [ "numThreads", "structslang_1_1netlist_1_1BuildProfile.html#a8d544bf108ced2776c3a6a4ba6d248bb", null ],
     [ "phase1_collectSeconds", "structslang_1_1netlist_1_1BuildProfile.html#a9b66056e4d9d92ca0ee684f3c7887d79", null ],
     [ "phase2_parallelSeconds", "structslang_1_1netlist_1_1BuildProfile.html#a645c0948656d122ffd7c3b65339a8fd8", null ],

@@ -132,6 +132,8 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a1d3dc1ea2d3d996b22b8e377078d1f58" id="r_a1d3dc1ea2d3d996b22b8e377078d1f58"><td class="memItemLeft">auto&#160;</td><td class="memItemRight"><a class="el" href="#a1d3dc1ea2d3d996b22b8e377078d1f58">findNodesRegex</a> (std::string_view pattern) const -&gt; std::vector&lt; <a class="el" href="classslang_1_1netlist_1_1NetlistNode.html">NetlistNode</a> * &gt;</td></tr>
 <tr class="memdesc:a1d3dc1ea2d3d996b22b8e377078d1f58"><td class="mdescLeft">&#160;</td><td class="mdescRight">Find named nodes whose hierarchical path matches the regex <code class="param">pattern</code>.  <br /></td></tr>
 <tr class="memitem:af26ae05f75234343d5939a1af295731f" id="r_af26ae05f75234343d5939a1af295731f"><td class="memItemLeft">auto&#160;</td><td class="memItemRight"><a class="el" href="#af26ae05f75234343d5939a1af295731f">filterNodes</a> (<a class="el" href="namespaceslang_1_1netlist.html#af70e1b4b94ef56a8ec79732048337abb">NodeKind</a> kind) const</td></tr>
+<tr class="memitem:a95619c31fb99915e53c7d617b2625864" id="r_a95619c31fb99915e53c7d617b2625864"><td class="memItemLeft">auto&#160;</td><td class="memItemRight"><a class="el" href="#a95619c31fb99915e53c7d617b2625864">addDependency</a> (<a class="el" href="classslang_1_1netlist_1_1NetlistNode.html">NetlistNode</a> &amp;source, <a class="el" href="classslang_1_1netlist_1_1NetlistNode.html">NetlistNode</a> &amp;target) -&gt; <a class="el" href="classslang_1_1netlist_1_1NetlistEdge.html">NetlistEdge</a> &amp;</td></tr>
+<tr class="memitem:a691a5beee05379f51c519bf20ec41514" id="r_a691a5beee05379f51c519bf20ec41514"><td class="memItemLeft">auto&#160;</td><td class="memItemRight"><a class="el" href="#a691a5beee05379f51c519bf20ec41514">addDependency</a> (<a class="el" href="classslang_1_1netlist_1_1NetlistNode.html">NetlistNode</a> &amp;source, <a class="el" href="classslang_1_1netlist_1_1NetlistNode.html">NetlistNode</a> &amp;target, <a class="el" href="structslang_1_1netlist_1_1SymbolReference.html">SymbolReference</a> const *symbol, <a class="el" href="structslang_1_1netlist_1_1DriverBitRange.html">DriverBitRange</a> bounds, ast::EdgeKind edgeKind=ast::EdgeKind::None) -&gt; <a class="el" href="classslang_1_1netlist_1_1NetlistEdge.html">NetlistEdge</a> &amp;</td></tr>
 <tr class="memitem:a3f999a9476b7f8c4e65b56ebc8c3d3bf" id="r_a3f999a9476b7f8c4e65b56ebc8c3d3bf"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#a3f999a9476b7f8c4e65b56ebc8c3d3bf">mergeParallelEdges</a> ()</td></tr>
 <tr class="memitem:a90b12b8f677323b3030e1c9304d5b4d1" id="r_a90b12b8f677323b3030e1c9304d5b4d1"><td class="memItemLeft">auto&#160;</td><td class="memItemRight"><a class="el" href="#a90b12b8f677323b3030e1c9304d5b4d1">getBuildProfile</a> () const -&gt; <a class="el" href="structslang_1_1netlist_1_1BuildProfile.html">BuildProfile</a> const &amp;</td></tr>
 <tr class="memdesc:a90b12b8f677323b3030e1c9304d5b4d1"><td class="mdescLeft">&#160;</td><td class="mdescRight">Return the profiling data from the last <a class="el" href="#affc868eee760749d677c67049bcf2e9f">build()</a> call.  <br /></td></tr>
@@ -211,6 +213,68 @@ Additional Inherited Members</h2></td></tr>
 </div><div class="memdoc">
 
 <p>Record the hierarchical path of a black-boxed instance. </p>
+
+</div>
+</div>
+<a id="a95619c31fb99915e53c7d617b2625864" name="a95619c31fb99915e53c7d617b2625864"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a95619c31fb99915e53c7d617b2625864">&#9670;&#160;</a></span>addDependency() <span class="overload">[1/2]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">auto slang::netlist::NetlistGraph::addDependency </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="classslang_1_1netlist_1_1NetlistNode.html">NetlistNode</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>source</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="classslang_1_1netlist_1_1NetlistNode.html">NetlistNode</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>target</em></span>&#160;) -&gt;  <a class="el" href="classslang_1_1netlist_1_1NetlistEdge.html">NetlistEdge</a> &amp;</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<p>Add a dependency from <code class="param">source</code> to <code class="param">target</code> that carries no driven symbol, such as a condition controlling a statement. Reuses an existing unannotated edge between the two nodes where one is found.</p>
+<p>Thread safety: safe to call concurrently. </p>
+
+</div>
+</div>
+<a id="a691a5beee05379f51c519bf20ec41514" name="a691a5beee05379f51c519bf20ec41514"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a691a5beee05379f51c519bf20ec41514">&#9670;&#160;</a></span>addDependency() <span class="overload">[2/2]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">auto slang::netlist::NetlistGraph::addDependency </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="classslang_1_1netlist_1_1NetlistNode.html">NetlistNode</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>source</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="classslang_1_1netlist_1_1NetlistNode.html">NetlistNode</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>target</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="structslang_1_1netlist_1_1SymbolReference.html">SymbolReference</a> const *</td>          <td class="paramname"><span class="paramname"><em>symbol</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="structslang_1_1netlist_1_1DriverBitRange.html">DriverBitRange</a></td>          <td class="paramname"><span class="paramname"><em>bounds</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">ast::EdgeKind</td>          <td class="paramname"><span class="paramname"><em>edgeKind</em></span><span class="paramdefsep"> = </span><span class="paramdefval">ast::EdgeKind::None</span>&#160;) -&gt;  <a class="el" href="classslang_1_1netlist_1_1NetlistEdge.html">NetlistEdge</a> &amp;</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<p>Add a dependency from <code class="param">source</code> to <code class="param">target</code> annotated with the driven <code class="param">symbol</code> over <code class="param">bounds</code> and with <code class="param">edgeKind</code>. The range is clipped to the source node's own bounds where they overlap.</p>
+<p>The annotation is merged into an existing edge only if that edge carries the same symbol and edge kind over a contiguous range; otherwise a parallel edge is added. An annotated dependency never shares an edge with an unannotated one, so the edge set after mergeParallelEdges does not depend on the order of insertion. A null <code class="param">symbol</code> adds an unannotated dependency.</p>
+<p>Thread safety: safe to call concurrently. </p>
 
 </div>
 </div>
@@ -710,7 +774,7 @@ Additional Inherited Members</h2></td></tr>
       </table>
 </div><div class="memdoc">
 <p>Collapse parallel edges that carry abutting or overlapping ranges of the same symbol into one edge spanning the union of their ranges.</p>
-<p>Only edges sharing a source, a target, a symbol and an edge kind are combined, so connectivity is unchanged. Run as the last step of <a class="el" href="#affc868eee760749d677c67049bcf2e9f">build()</a>, where it establishes the invariant that each (source, target, symbol, edge kind) relation holds one edge per maximal contiguous range, regardless of the order in which those ranges were emitted. Edges added afterwards may break that invariant. </p>
+<p>Only edges sharing a source, a target, a symbol and an edge kind are combined, so connectivity is unchanged. Duplicate unannotated edges between the same pair of nodes are also collapsed into one. Run as the last step of <a class="el" href="#affc868eee760749d677c67049bcf2e9f">build()</a>, where it establishes the invariant that each (source, target, symbol, edge kind) relation holds one edge per maximal contiguous range, regardless of the order in which those ranges were emitted. Edges added afterwards may break that invariant. </p>
 
 </div>
 </div>

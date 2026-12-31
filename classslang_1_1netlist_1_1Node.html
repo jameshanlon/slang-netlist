@@ -135,6 +135,8 @@ Public Member Functions</h2></td></tr>
 <tr class="memdesc:adf292a112591d73d60a7d0d129a18d8f"><td class="mdescLeft">&#160;</td><td class="mdescRight">Return an iterator to the edge connecting the target node.  <br /></td></tr>
 <tr class="memitem:acc900e53b429d96c1b2f50e50dab476b" id="r_acc900e53b429d96c1b2f50e50dab476b"><td class="memItemLeft">auto&#160;</td><td class="memItemRight"><a class="el" href="#acc900e53b429d96c1b2f50e50dab476b">addEdge</a> (NodeType &amp;targetNode) -&gt; EdgeType &amp;</td></tr>
 <tr class="memitem:a4b332744ed76ef2a7b025e7ad38d9c2f" id="r_a4b332744ed76ef2a7b025e7ad38d9c2f"><td class="memItemLeft">auto&#160;</td><td class="memItemRight"><a class="el" href="#a4b332744ed76ef2a7b025e7ad38d9c2f">getOrAddEdge</a> (NodeType &amp;targetNode) -&gt; EdgeType &amp;</td></tr>
+<tr class="memitem:a9a0a57374e7903b9877c401247f35ea7" id="r_a9a0a57374e7903b9877c401247f35ea7"><td class="memTemplParams" colspan="2">template&lt;typename Reuse, typename Init&gt; </td></tr>
+<tr class="memitem:a9a0a57374e7903b9877c401247f35ea7 template"><td class="memItemLeft">auto&#160;</td><td class="memItemRight"><a class="el" href="#a9a0a57374e7903b9877c401247f35ea7">reuseOrAddEdge</a> (NodeType &amp;targetNode, Reuse reuse, Init init) -&gt; EdgeType &amp;</td></tr>
 <tr class="memitem:a907516abf8416cb44f308913f5e40c9f" id="r_a907516abf8416cb44f308913f5e40c9f"><td class="memItemLeft">auto&#160;</td><td class="memItemRight"><a class="el" href="#a907516abf8416cb44f308913f5e40c9f">removeEdge</a> (NodeType &amp;targetNode) -&gt; bool</td></tr>
 <tr class="memitem:a8efb8bc038bbdea2930c8d2c5d4b14f3" id="r_a8efb8bc038bbdea2930c8d2c5d4b14f3"><td class="memItemLeft">auto&#160;</td><td class="memItemRight"><a class="el" href="#a8efb8bc038bbdea2930c8d2c5d4b14f3">mayHaveParallelOutEdges</a> () const -&gt; bool</td></tr>
 <tr class="memitem:a274ab45eaa93a0efba194f0c177ad571" id="r_a274ab45eaa93a0efba194f0c177ad571"><td class="memTemplParams" colspan="2">template&lt;typename Predicate&gt; </td></tr>
@@ -1260,6 +1262,46 @@ template&lt;typename Predicate&gt; </div>
 
 </div>
 </div>
+<a id="a9a0a57374e7903b9877c401247f35ea7" name="a9a0a57374e7903b9877c401247f35ea7"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a9a0a57374e7903b9877c401247f35ea7">&#9670;&#160;</a></span>reuseOrAddEdge()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<div class="memtemplate">
+template&lt;class NodeType, class EdgeType&gt; </div>
+<div class="memtemplate">
+template&lt;typename Reuse, typename Init&gt; </div>
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">auto <a class="el" href="classslang_1_1netlist_1_1Node.html">slang::netlist::Node</a>&lt; NodeType, EdgeType &gt;::reuseOrAddEdge </td>
+          <td>(</td>
+          <td class="paramtype">NodeType &amp;</td>          <td class="paramname"><span class="paramname"><em>targetNode</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">Reuse</td>          <td class="paramname"><span class="paramname"><em>reuse</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">Init</td>          <td class="paramname"><span class="paramname"><em>init</em></span>&#160;) -&gt; EdgeType &amp;</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+<p>Return the first edge from this node to <code class="param">targetNode</code> if <code class="param">reuse</code> accepts it, and otherwise append a new edge and pass it to <code class="param">init</code>. Both callbacks run with the edge mutexes of both endpoints held, so they may read and write the edge's attributes.</p>
+<p>Thread safety: safe to call concurrently, including between the same pair of nodes in both directions. </p>
+
+</div>
+</div>
 <a name="doc-related-members" id="doc-related-members"></a><h2 id="header-doc-related-members" class="groupheader">Friends And Related Symbol Documentation</h2>
 <a id="a89c7d9500563cb89f210db0af48e0f8a" name="a89c7d9500563cb89f210db0af48e0f8a"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a89c7d9500563cb89f210db0af48e0f8a">&#9670;&#160;</a></span>operator==</h2>
@@ -1437,7 +1479,7 @@ template&lt;class NodeType, class EdgeType&gt; </div>
   </tr>
 </table>
 </div><div class="memdoc">
-<p>Set whenever addEdge is used, whether or not an edge to the target already existed, since that is the only way a second edge to the same target can appear. Written under edgeMutex, so only safe to read once construction has completed. </p>
+<p>Set whenever a second edge to the same target may have been added: on every addEdge, and when reuseOrAddEdge declines an existing edge. Written under edgeMutex, so only safe to read once construction has completed. </p>
 
 </div>
 </div>

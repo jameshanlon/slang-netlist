@@ -42,6 +42,7 @@ var classslang_1_1netlist_1_1Node =
     [ "outDegree", "classslang_1_1netlist_1_1Node.html#a4bc27718955b7be9a8139465ad00f3b2", null ],
     [ "removeEdge", "classslang_1_1netlist_1_1Node.html#a907516abf8416cb44f308913f5e40c9f", null ],
     [ "removeOutEdgesIf", "classslang_1_1netlist_1_1Node.html#a274ab45eaa93a0efba194f0c177ad571", null ],
+    [ "reuseOrAddEdge", "classslang_1_1netlist_1_1Node.html#a9a0a57374e7903b9877c401247f35ea7", null ],
     [ "operator==", "classslang_1_1netlist_1_1Node.html#a89c7d9500563cb89f210db0af48e0f8a", null ],
     [ "edgeMutex", "classslang_1_1netlist_1_1Node.html#acbc59964910bc4e80e4dba5c0d223923", null ],
     [ "inEdges", "classslang_1_1netlist_1_1Node.html#ad9b64b82fde10f064fd0a5d49aad243a", null ],

@@ -26,6 +26,7 @@ var searchData=
   ['reserve_23',['reserve',['../classslang_1_1netlist_1_1FileTable.html#ae10140ca34e79d664c0a4b084a2deb46',1,'slang::netlist::FileTable']]],
   ['resolution_24',['resolution',['../user-guide.html#bit-dependency-resolution',1,'Bit dependency resolution'],['../developer-guide.html#internals-bit-aligned',1,'Bit dependency resolution']]],
   ['resolveassignbits_25',['resolveAssignBits',['../structslang_1_1netlist_1_1BuilderOptions.html#ae51531472066ce7f5637daf9b2cad576',1,'slang::netlist::BuilderOptions']]],
-  ['reverse_26',['reverse',['../classslang_1_1netlist_1_1NetlistPath.html#a18d5848e26ade205072a0b590b7cd360',1,'slang::netlist::NetlistPath']]],
-  ['row_27',['Row',['../structslang_1_1netlist_1_1Utilities.html#a4b0bf762ffe3b344565f5da7e9114e00',1,'slang::netlist::Utilities']]]
+  ['reuseoraddedge_26',['reuseOrAddEdge',['../classslang_1_1netlist_1_1Node.html#a9a0a57374e7903b9877c401247f35ea7',1,'slang::netlist::Node']]],
+  ['reverse_27',['reverse',['../classslang_1_1netlist_1_1NetlistPath.html#a18d5848e26ade205072a0b590b7cd360',1,'slang::netlist::NetlistPath']]],
+  ['row_28',['Row',['../structslang_1_1netlist_1_1Utilities.html#a4b0bf762ffe3b344565f5da7e9114e00',1,'slang::netlist::Utilities']]]
 ];
