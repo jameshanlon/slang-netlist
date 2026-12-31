@@ -314,7 +314,7 @@ void NetlistBuilder::hookupOutputPort(ast::ValueSymbol const &symbol,
     }
     for (auto const &overlap :
          barrier.lookupPortOverlapping(portSymbol, bounds)) {
-      connect(*overlap.node, *overlap.bounds.intersection(bounds));
+      connect(*overlap.node, overlap.bounds);
     }
   }
 }

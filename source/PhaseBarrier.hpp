@@ -69,7 +69,7 @@ public:
   }
 
   /// Return every node standing for bits of @p port within @p bounds, with
-  /// the range each one stands for.
+  /// the bits of @p bounds each one stands for.
   auto lookupPortOverlapping(ast::PortSymbol const &port,
                              DriverBitRange bounds) const
       -> std::vector<VariableTracker::Overlap> {

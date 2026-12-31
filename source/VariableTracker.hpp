@@ -5,6 +5,7 @@
 #include "slang/util/ConcurrentMap.h"
 #include "slang/util/IntervalMap.h"
 
+#include <algorithm>
 #include <memory>
 
 namespace slang::netlist {
@@ -67,13 +68,14 @@ struct VariableTracker {
     return result;
   }
 
-  /// A mapped node and the range it stands for.
+  /// A mapped node and the bits of a queried range it stands for.
   struct Overlap {
     NetlistNode *node;
     DriverBitRange bounds;
   };
 
-  /// Lookup a symbol and return the nodes whose ranges overlap @p bounds.
+  /// Lookup a symbol and return the nodes whose ranges overlap @p bounds,
+  /// each with the bits it shares with @p bounds.
   auto lookupOverlapping(ast::Symbol const &symbol, DriverBitRange bounds) const
       -> std::vector<Overlap> {
     std::vector<Overlap> result;
@@ -81,7 +83,9 @@ struct VariableTracker {
       auto const &map = pair.second.map;
       for (auto it = map.find(bounds.toPair()); it != map.end(); it++) {
         auto [lower, upper] = it.bounds();
-        result.push_back({*it, DriverBitRange{lower, upper}});
+        result.push_back(
+            {*it, DriverBitRange{std::max(lower, bounds.lower()),
+                                 std::min(upper, bounds.upper())}});
       }
     });
     return result;
