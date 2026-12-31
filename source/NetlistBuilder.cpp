@@ -295,9 +295,10 @@ void NetlistBuilder::hookupOutputPort(ast::ValueSymbol const &symbol,
 
     // Port nodes and driver intervals are split independently (port nodes at
     // cuts from the parent's connection, driver intervals by overlapping
-    // writes), so an interval can match one port node exactly, lie inside
-    // one, or span several. Connect the drivers to each port node it
-    // overlaps, over the shared bits.
+    // writes), so an interval can lie inside a port node or span several.
+    // Connect the drivers to each port node it overlaps, over the shared
+    // bits. An exact match is taken alone, since several port nodes can
+    // stand for the same range.
     auto const &portSymbol = *portBackRef->port;
     auto symRef = toSymbolRef(symbol);
     auto connect = [&](NetlistNode &portNode, DriverBitRange edgeBounds) {
@@ -311,12 +312,9 @@ void NetlistBuilder::hookupOutputPort(ast::ValueSymbol const &symbol,
       connect(*portNode, bounds);
       return;
     }
-    for (auto *candidate : barrier.lookupPort(portSymbol)) {
-      if (auto candidateBounds = candidate->getBounds()) {
-        if (auto shared = candidateBounds->intersection(bounds)) {
-          connect(*candidate, *shared);
-        }
-      }
+    for (auto const &overlap :
+         barrier.lookupPortOverlapping(portSymbol, bounds)) {
+      connect(*overlap.node, *overlap.bounds.intersection(bounds));
     }
   }
 }

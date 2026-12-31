@@ -67,6 +67,26 @@ struct VariableTracker {
     return result;
   }
 
+  /// A mapped node and the range it stands for.
+  struct Overlap {
+    NetlistNode *node;
+    DriverBitRange bounds;
+  };
+
+  /// Lookup a symbol and return the nodes whose ranges overlap @p bounds.
+  auto lookupOverlapping(ast::Symbol const &symbol, DriverBitRange bounds) const
+      -> std::vector<Overlap> {
+    std::vector<Overlap> result;
+    variables.cvisit(&symbol, [&](const auto &pair) {
+      auto const &map = pair.second.map;
+      for (auto it = map.find(bounds.toPair()); it != map.end(); it++) {
+        auto [lower, upper] = it.bounds();
+        result.push_back({*it, DriverBitRange{lower, upper}});
+      }
+    });
+    return result;
+  }
+
   /// Lookup a symbol and return the nodes for all mapped ranges.
   auto lookup(ast::Symbol const &symbol) const -> std::vector<NetlistNode *> {
     std::vector<NetlistNode *> result;

@@ -143,19 +143,17 @@ endmodule
   CHECK(test.pathExists("m.a", "m.c"));
   CHECK(test.pathExists("m.b", "m.d"));
 
-  size_t drivenPortNodes = 0;
+  size_t portEdges = 0;
   for (auto const &port : test.graph.filterNodes(NodeKind::Port)) {
     auto portBounds = port->getBounds();
     REQUIRE(portBounds.has_value());
-    bool driven = false;
     for (auto const *edge : port->getInEdges()) {
       if (edge->symbol != nullptr &&
           edge->symbol->hierarchicalPath == "m.u.o") {
         CHECK(portBounds->contains(edge->bounds));
-        driven = true;
+        ++portEdges;
       }
     }
-    drivenPortNodes += driven ? 1 : 0;
   }
-  CHECK(drivenPortNodes == 2);
+  CHECK(portEdges == 2);
 }

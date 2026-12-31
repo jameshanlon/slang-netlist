@@ -68,6 +68,14 @@ public:
     return variables.lookup(port, bounds);
   }
 
+  /// Return every node standing for bits of @p port within @p bounds, with
+  /// the range each one stands for.
+  auto lookupPortOverlapping(ast::PortSymbol const &port,
+                             DriverBitRange bounds) const
+      -> std::vector<VariableTracker::Overlap> {
+    return variables.lookupOverlapping(port, bounds);
+  }
+
   /// Return every node standing for part of @p port.
   auto lookupPort(ast::PortSymbol const &port) const
       -> std::vector<NetlistNode *> {
