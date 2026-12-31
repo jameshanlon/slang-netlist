@@ -50,6 +50,9 @@ Bug fixes:
 * Model `x++`, `++x`, `x--` and `--x` as writes of their operand. They were
   recorded only as reads, so `t = a; t++; y = t;` reported a combinational
   loop through `t = a` and left the increment out of the path to `y`.
+* Make a write on one side of a `?:`, or in the right operand of `&&`, `||`
+  or `->`, depend on the condition that decides whether it runs. In
+  `t = a; y = c ? t++ : a; z = t;`, `z` had no dependency on `c`.
 * Read the target of a compound assignment such as `x += y`.
 * Drive a read from an earlier definition in the block that only partly
   overlaps it.

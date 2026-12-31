@@ -232,7 +232,14 @@ struct DataFlowAnalysis
 
   void handle(ast::ConditionalStatement const &stmt);
 
+  /// Visit a conditional operator. When an arm writes a variable, the
+  /// condition is read by a Conditional node that controls those writes.
   void handle(ast::ConditionalExpression const &expr);
+
+  /// Visit a binary operator. When the right operand of a short-circuit
+  /// operator writes a variable, the left operand is read by a Conditional
+  /// node that controls those writes.
+  void handle(ast::BinaryExpression const &expr);
 
   void handle(ast::CaseStatement const &stmt);
 
@@ -250,10 +257,13 @@ struct DataFlowAnalysis
   /// both branches along with the current node and every definition made
   /// earlier in the block. Reading the condition and its pattern while
   /// the state is whole and only then forking the two arms avoids that.
-  /// The match itself stays opaque, so both arms contribute.
+  /// The match itself stays opaque, so both arms contribute. When
+  /// @p control is given, the conditions are read by it and it controls the
+  /// arms.
   template <typename TConditions, typename TrueFn, typename FalseFn>
   void visitPatternConditional(TConditions const &conditions, TrueFn visitTrue,
-                               FalseFn visitFalse);
+                               FalseFn visitFalse,
+                               NetlistNode *control = nullptr);
 
   //===---------------------------------------------------------===//
   // State management
@@ -282,6 +292,17 @@ private:
 
   /// Whether @p symbol is a loop variable whose reads are being skipped.
   auto isSkippedLoopVar(ast::Symbol const &symbol) const -> bool;
+
+  /// Create the Conditional node for an operator at @p range whose condition
+  /// decides whether an operand that writes a variable is evaluated, or
+  /// return null when there is no enclosing node for it to feed.
+  auto beginGuard(SourceRange range) -> NetlistNode *;
+
+  /// Make @p control the node that reads a guarding condition.
+  void enterGuardCondition(NetlistNode &control);
+
+  /// Return to @p enclosing to visit the operands @p control guards.
+  void enterGuarded(NetlistNode &control, NetlistNode *enclosing);
 
   /// Visit the step expressions of a loop walked without unrolling.
   void visitSteps(ast::ForLoopStatement const &stmt);

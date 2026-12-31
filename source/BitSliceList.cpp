@@ -129,14 +129,6 @@ struct WriteVisitor : public ASTVisitor<WriteVisitor, VisitFlags::Expressions> {
   }
 };
 
-/// Whether evaluating @p expr writes a variable. Each write must be visited
-/// exactly once, so it cannot be split or masked away.
-auto hasWrite(const Expression &expr) -> bool {
-  WriteVisitor visitor;
-  expr.visit(visitor);
-  return visitor.found;
-}
-
 /// Looks for a bitwise operator that is resolved bit by bit.
 struct BitwiseVisitor
     : public ASTVisitor<BitwiseVisitor, VisitFlags::Expressions> {
@@ -576,6 +568,12 @@ void buildInto(BitSliceList &out, const Expression &expr, EvalContext &evalCtx,
       buildInto(out, *known, evalCtx, alloc, cuts, mode);
       break;
     }
+    // A write in an arm runs only when its arm is selected, which the flow
+    // analysis tracks only when it visits the whole operator.
+    if (hasWrite(left) || hasWrite(right)) {
+      out.pushOpaque(expr);
+      break;
+    }
     // The high bits of a sign-extended arm depend on its sign bit. They have
     // no driver, but an opaque arm reading the same value would still give the
     // dependency. Splitting that arm would lose it, so read the sign bit.
@@ -776,6 +774,12 @@ auto alignSegments(const BitSliceList &lhs, const BitSliceList &rhs)
     result.emplace_back(std::move(seg));
   }
   return result;
+}
+
+auto hasWrite(const Expression &expr) -> bool {
+  WriteVisitor visitor;
+  expr.visit(visitor);
+  return visitor.found;
 }
 
 } // namespace slang::netlist

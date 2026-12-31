@@ -558,10 +558,16 @@ back. When an enclosing expression uses its value, the enclosing node stays
 current and reads the operand before the write for a postfix operator and
 after it for a prefix one, so @c y @c = @c t++ depends on the old @c t and
 @c y @c = @c ++t on the new. A write to an automatic variable, such as the
-step of an unrolled loop, records no node. An increment evaluated only on
-one side of a @c \?: or a short-circuit operator is not yet given a
-dependency on the condition that selects it, so @c z in
-<tt>y = c ? t++ : a; z = t;</tt> does not depend on @c c.
+step of an unrolled loop, records no node.
+
+A write evaluated only on one side of a @c \?:, or in the right operand of
+@c && , @c || or @c ->, runs only when the operator's condition selects it.
+Such an operator is given a @c Conditional node that reads the condition
+and feeds the enclosing node, and that controls each write in the guarded
+operand, so @c z in <tt>y = c ? t++ : a; z = t;</tt> depends on @c c. A
+@c \?: whose arms write is kept opaque by @c BitSliceList so that the flow
+analysis visits it whole. An operator whose guarded operands do not write
+gets no such node.
 
 @c BitSliceList::build (in @c source/BitSliceList.cpp) walks an expression
 and recognises five structural kinds; everything else collapses to a single
@@ -913,6 +919,8 @@ walking it directly would let a write in one branch kill the definitions
 reaching the other instead of merging with them, dropping a real
 dependency. Leaf references still attach to the operator node, since it is
 the current one throughout, so the operator itself is expanded as usual.
+The exception is a condition guarding a write, which is read by its own
+@c Conditional node feeding the operator node.
 
 The cost is that operators nested inside such an operand stay opaque, as
 the flow analysis dispatches them through the ordinary expression visitor.

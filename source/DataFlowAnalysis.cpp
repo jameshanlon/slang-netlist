@@ -299,12 +299,14 @@ void DataFlowAnalysis::handle(ast::AssignmentExpression const &expr) {
   // its target. A statement-level assignment does leave its node current, so
   // that control-flow joins can connect to it.
   auto guard = ScopeGuard([this, previous = getState().node,
+                           previousCondition = getState().condition,
                            nested = assignmentDepth > 0,
                            previousTarget = compoundTarget] {
     assignmentDepth--;
     compoundTarget = previousTarget;
     if (nested) {
       getState().node = previous;
+      getState().condition = previousCondition;
     }
   });
   assignmentDepth++;
@@ -490,7 +492,7 @@ void DataFlowAnalysis::handle(ast::ConditionalStatement const &stmt) {
     return;
   }
 
-  auto &node = builder.nodeFactory.createConditional(stmt);
+  auto &node = builder.nodeFactory.createConditional(stmt.sourceRange);
   updateNode(&node, true);
 
   if (!patternBearing) {
@@ -510,20 +512,87 @@ void DataFlowAnalysis::handle(ast::ConditionalStatement const &stmt) {
 void DataFlowAnalysis::handle(ast::ConditionalExpression const &expr) {
   DEBUG_PRINT("ConditionalExpression\n");
 
-  if (!hasPattern(expr.conditions)) {
+  auto guarded = expr.knownSide() == nullptr &&
+                 (hasWrite(expr.left()) || hasWrite(expr.right()));
+  auto *control = guarded ? beginGuard(expr.sourceRange) : nullptr;
+  if (control == nullptr && !hasPattern(expr.conditions)) {
     visitExpr(expr);
     return;
   }
 
   visitPatternConditional(
       expr.conditions, [&] { visit(expr.left()); },
-      [&] { visit(expr.right()); });
+      [&] { visit(expr.right()); }, control);
+}
+
+void DataFlowAnalysis::handle(ast::BinaryExpression const &expr) {
+  auto guarded = ast::OpInfo::isShortCircuit(expr.op) &&
+                 hasWrite(expr.right()) && !tryEvalBool(expr.left());
+  auto *control = guarded ? beginGuard(expr.sourceRange) : nullptr;
+  if (control == nullptr) {
+    visitExpr(expr);
+    return;
+  }
+
+  auto *enclosing = getState().node;
+  auto *enclosingCondition = getState().condition;
+  enterGuardCondition(*control);
+  visit(expr.left());
+  unsplit();
+
+  auto skipped = copyState(getState());
+  enterGuarded(*control, enclosing);
+  visit(expr.right());
+  unsplit();
+
+  // Both paths have left the guard, so neither carries a pending control
+  // into the join.
+  skipped.node = enclosing;
+  skipped.condition = nullptr;
+  getState().condition = nullptr;
+  joinState(getState(), skipped);
+  getState().condition = enclosingCondition;
+}
+
+auto DataFlowAnalysis::beginGuard(SourceRange range) -> NetlistNode * {
+  if (getState().node == nullptr) {
+    return nullptr;
+  }
+  return &builder.nodeFactory.createConditional(range);
+}
+
+void DataFlowAnalysis::enterGuardCondition(NetlistNode &control) {
+  // In a branch's condition the pending control is the branching node
+  // itself, which does not control what its own condition evaluates.
+  auto &state = getState();
+  if (state.condition == state.node) {
+    state.condition = nullptr;
+  }
+  if (state.condition != nullptr) {
+    builder.addDependency(*state.condition, control);
+  }
+  state.node = &control;
+}
+
+void DataFlowAnalysis::enterGuarded(NetlistNode &control,
+                                    NetlistNode *enclosing) {
+  // The condition's value still reaches the enclosing node.
+  builder.addDependency(control, *enclosing);
+  getState().node = enclosing;
+  getState().condition = &control;
 }
 
 template <typename TConditions, typename TrueFn, typename FalseFn>
 void DataFlowAnalysis::visitPatternConditional(TConditions const &conditions,
                                                TrueFn visitTrue,
-                                               FalseFn visitFalse) {
+                                               FalseFn visitFalse,
+                                               NetlistNode *control) {
+  auto *enclosing = getState().node;
+  auto *enclosingCondition = getState().condition;
+  if (control != nullptr) {
+    enterGuardCondition(*control);
+  }
+
   // Rejoin after every sub-visit. The base class only rejoins on its own
   // behalf outside a condition, so a short-circuit operator in the
   // subject, or an arm that branches, can leave the state split, and the
@@ -537,6 +606,10 @@ void DataFlowAnalysis::visitPatternConditional(TConditions const &conditions,
     }
   }
 
+  if (control != nullptr) {
+    enterGuarded(*control, enclosing);
+  }
+
   auto initial = copyState(getState());
   visitTrue();
   unsplit();
@@ -545,6 +618,10 @@ void DataFlowAnalysis::visitPatternConditional(TConditions const &conditions,
   visitFalse();
   unsplit();
   joinState(getState(), trueState);
+
+  if (control != nullptr) {
+    getState().condition = enclosingCondition;
+  }
 }
 
 auto DataFlowAnalysis::canTestFirstIteration(ast::ForLoopStatement const &stmt)
@@ -642,7 +719,7 @@ void DataFlowAnalysis::handle(ast::ForLoopStatement const &stmt) {
   // The condition decides how many times the body runs, so everything it
   // reads, the loop variables the header set up included, reaches whatever
   // the body drives.
-  auto &node = builder.nodeFactory.createConditional(stmt);
+  auto &node = builder.nodeFactory.createConditional(stmt.sourceRange);
   updateNode(&node, true);
   visit(*stmt.stopExpr);
   unsplit();

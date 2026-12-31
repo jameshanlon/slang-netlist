@@ -67,6 +67,10 @@ private:
   std::vector<BitSlice> slices;
 };
 
+/// Whether evaluating @p expr writes a variable. Each write must be visited
+/// exactly once, so it cannot be split or masked away.
+auto hasWrite(ast::Expression const &expr) -> bool;
+
 /// A zipped segment covering `[concatLo, concatHi)` in a common bit
 /// space. `lhsSources` / `rhsSources` hold copies of the sources from
 /// whichever slice in each input list contained this segment's low
