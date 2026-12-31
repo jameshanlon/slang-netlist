@@ -623,8 +623,8 @@ endmodule
 }
 
 // A port connected to a non-LSP expression (arithmetic, opaque fallback)
-// routes through drivePortSegment's Opaque branch: every LSP inside the
-// expression fans into the formal-side port node.
+// is read opaquely: every LSP inside the expression fans into the
+// formal-side port node.
 TEST_CASE("Concat: port connection to opaque expression fans all LSPs",
           "[Concat]") {
   auto const *tree = R"(

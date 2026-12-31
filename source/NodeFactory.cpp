@@ -1,6 +1,6 @@
 #include "NodeFactory.hpp"
 
-#include "BitSliceList.hpp"
+#include "BitAlignment.hpp"
 #include "NetlistBuilder.hpp"
 
 namespace slang::netlist {
@@ -31,26 +31,15 @@ auto NodeFactory::createConstant(ConstantValue value, uint64_t width,
   return builder.graph.addNode(std::move(node));
 }
 
-auto NodeFactory::createConstantForSegment(BitSliceSource const &src,
-                                           Segment const &seg,
-                                           TextLocation fallbackLoc)
+auto NodeFactory::createSegmentConstant(SegmentAccess const &access,
+                                        uint64_t width,
+                                        TextLocation fallbackLoc)
     -> NetlistNode & {
-  SLANG_ASSERT(src.kind == BitSliceSource::Kind::Constant);
-  auto offset = seg.concatLo - src.srcLo;
-  auto segWidth = seg.width();
-  ConstantValue sliced = src.constantValue;
-  if (sliced.isInteger()) {
-    auto const &svInt = sliced.integer();
-    if (svInt.getBitWidth() != segWidth) {
-      sliced =
-          ConstantValue(svInt.slice(static_cast<int32_t>(offset + segWidth - 1),
-                                    static_cast<int32_t>(offset)));
-    }
-  }
-  auto loc = src.constantExpr != nullptr
-                 ? builder.toTextLocation(src.constantExpr->sourceRange.start())
+  SLANG_ASSERT(access.kind == SegmentAccess::Kind::Constant);
+  auto loc = access.expr != nullptr
+                 ? builder.toTextLocation(access.expr->sourceRange.start())
                  : fallbackLoc;
-  return createConstant(std::move(sliced), segWidth, loc);
+  return createConstant(access.value, width, loc);
 }
 
 auto NodeFactory::createOperation(OperationKind op, uint64_t width,

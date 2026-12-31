@@ -324,42 +324,16 @@ void PortConnectionHandler::handlePortConnection(
     isOutput = true;
   }
 
-  if (!builder.options.resolveAssignBits) {
+  // A zero-width port yields no segments, so it records nothing.
+  auto alignment = alignBits(
+      port.getType(), [&] { return buildPortSliceList(port); }, *expr, evalCtx,
+      sliceAllocator, {.enabled = builder.options.resolveAssignBits});
+  if (alignment.isFallback()) {
     handlePortConnectionLegacy(port, *expr, isOutput, evalCtx);
     return;
   }
 
-  // Bit-aligned decomposition only makes sense for integral port/actual
-  // types whose selectable width is well-defined. Fall back cheaply for
-  // unpacked aggregates, strings, etc.
-  if (!port.getType().isIntegral() || !expr->type->isIntegral()) {
-    handlePortConnectionLegacy(port, *expr, isOutput, evalCtx);
-    return;
-  }
-
-  // Bit-aligned path: decompose both sides into slicelists and drive
-  // one aligned segment at a time.
-  auto portList = buildPortSliceList(port);
-  // A zero-width port has no driver edges to record, so there's nothing
-  // to do here — including no LSP traversal of `expr`, which would be
-  // the legacy-walk side effect. No zero-width port today has observable
-  // connectivity, so that omission is a no-op.
-  if (portList.width() == 0) {
-    return;
-  }
-
-  auto actualList = BitSliceList::build(*expr, evalCtx, sliceAllocator);
-  // Slang type-checking is lenient enough that the port and the
-  // connection expression can have different selectable widths (e.g. an
-  // instance-array port implicitly sliced per instance, or a packed enum
-  // coerced to a 1-bit logic). Fall back to the legacy whole-port LSP
-  // walk in that case; it is bit-imprecise but safe.
-  if (portList.width() != actualList.width()) {
-    handlePortConnectionLegacy(port, *expr, isOutput, evalCtx);
-    return;
-  }
-
-  for (auto const &seg : alignSegments(portList, actualList)) {
+  for (auto const &seg : alignment.segments) {
     drivePortSegment(seg, isOutput, evalCtx);
   }
 }
@@ -465,72 +439,38 @@ auto PortConnectionHandler::buildPortSliceList(ast::PortSymbol const &symbol)
   return list;
 }
 
-void PortConnectionHandler::drivePortSegment(Segment const &seg, bool isOutput,
+void PortConnectionHandler::drivePortSegment(AlignedSegment const &seg,
+                                             bool isOutput,
                                              ast::EvalContext &evalCtx) {
-  // The formal side may have zero, one, or multiple PortNode sources per
-  // segment: an unused port-bit range has none, a plain unidirectional port
-  // has one, and an inout port has two (the input-side and output-side nodes
-  // registered at identical bounds). Drive every formal-side node from each
-  // RHS source, matching the legacy path's "for node : portNodes" behavior.
-  SmallVector<NetlistNode *, 2> portNodes;
-  for (auto const &lhsSrc : seg.lhsSources) {
-    if (lhsSrc.kind == BitSliceSource::Kind::PortNode) {
-      portNodes.emplace_back(lhsSrc.portNode);
-    }
-  }
-  if (portNodes.empty()) {
+  // A segment writes no port node over an unused port-bit range, one for a
+  // plain unidirectional port, and two for an inout port (the input-side and
+  // output-side nodes registered at identical bounds). Drive every one of
+  // them from each read, matching the legacy path.
+  if (seg.writes.empty()) {
     return;
   }
 
-  for (auto const &src : seg.rhsSources) {
-    switch (src.kind) {
-    case BitSliceSource::Kind::Lsp:
-    case BitSliceSource::Kind::TopBit: {
-      auto const &path = *src.path;
-      auto const *root = path.rootSymbol();
-      if (root == nullptr) {
-        break;
-      }
-      // Map the segment's concat-space range back onto the LSP's own
-      // bounds so the driven range is narrow to what this segment
-      // actually covers, not the full LSP.
-      auto offset = seg.concatLo - src.srcLo;
-      auto segWidth = seg.width();
-      // alignSegments must never emit zero-width segments; `segWidth - 1`
-      // would underflow int32_t.
-      SLANG_ASSERT(segWidth > 0);
-      auto lo = static_cast<int32_t>(path.lspBounds.first + offset);
-      auto hi =
-          static_cast<int32_t>(path.lspBounds.first + offset + segWidth - 1);
-      if (src.kind == BitSliceSource::Kind::TopBit) {
-        lo = hi = static_cast<int32_t>(path.lspBounds.second);
-      }
-      DriverBitRange mapped{lo, hi};
-      for (auto *portNode : portNodes) {
+  for (auto const &read : seg.reads) {
+    switch (read.kind) {
+    case SegmentAccess::Kind::Value:
+      for (auto const &write : seg.writes) {
         if (isOutput) {
-          builder.mergeDrivers(*root, mapped, {DriverInfo(portNode, path.lsp)});
-          builder.hookupOutputPort(*root, mapped,
-                                   {DriverInfo(portNode, nullptr)});
+          builder.mergeDrivers(*read.symbol, read.bounds,
+                               {DriverInfo(write.portNode, read.expr)});
+          builder.hookupOutputPort(*read.symbol, read.bounds,
+                                   {DriverInfo(write.portNode, nullptr)});
         } else {
-          builder.addRvalue(evalCtx, *root, *path.lsp, mapped, portNode);
+          builder.addRvalue(evalCtx, *read.symbol, *read.expr, read.bounds,
+                            write.portNode);
         }
       }
       break;
-    }
-    case BitSliceSource::Kind::Opaque: {
-      // Fan every LSP inside the opaque expression into each port node
-      // via the existing LSP visitor. Bounds are the full LSP range;
-      // the opaque fallback is coarse by design.
-      //
-      // Inout ports register multiple Port nodes at overlapping bit
-      // ranges (one per driver), all with direction=InOut, so a
-      // segment's LSP sources fan into both input-side and output-side
-      // nodes. Matches the legacy behaviour but is bit-imprecise.
-      //
-      // A non-constant select reaches here only as an input actual: slang
-      // requires the selects of an output or inout connection to be
-      // constant.
-      visitLivePaths(*src.opaqueExpr, evalCtx, [&](const ast::ValuePath &path) {
+    case SegmentAccess::Kind::Opaque:
+      // Every LSP inside the expression fans into each port node over its
+      // whole range; the opaque fallback is coarse by design. A non-constant
+      // select reaches here only as an input actual: slang requires the
+      // selects of an output or inout connection to be constant.
+      visitLivePaths(*read.expr, evalCtx, [&](const ast::ValuePath &path) {
         if (path.empty() || !path.lsp) {
           return;
         }
@@ -538,32 +478,26 @@ void PortConnectionHandler::drivePortSegment(Segment const &seg, bool isOutput,
         if (root == nullptr) {
           return;
         }
-        for (auto *portNode : portNodes) {
+        for (auto const &write : seg.writes) {
           builder.addRvalue(evalCtx, *root, *path.lsp,
-                            DriverBitRange(path.lspBounds), portNode);
+                            DriverBitRange(path.lspBounds), write.portNode);
         }
       });
       break;
-    }
-    case BitSliceSource::Kind::Padding:
-      // No driver.
-      break;
-    case BitSliceSource::Kind::Constant: {
-      // Only meaningful when driving an input formal from a constant
-      // actual; output bindings on a literal actual are rejected by
-      // slang elaboration before we get here.
+    case SegmentAccess::Kind::Constant: {
+      // Only meaningful when driving an input formal; slang rejects output
+      // bindings on a literal actual.
       if (isOutput) {
         break;
       }
-      auto &constNode = builder.nodeFactory.createConstantForSegment(
-          src, seg, TextLocation{});
-      for (auto *portNode : portNodes) {
-        builder.addDependency(constNode, *portNode);
+      auto &constNode = builder.nodeFactory.createSegmentConstant(
+          read, seg.width(), TextLocation{});
+      for (auto const &write : seg.writes) {
+        builder.addDependency(constNode, *write.portNode);
       }
       break;
     }
-    case BitSliceSource::Kind::PortNode:
-      // Only valid on the formal side.
+    case SegmentAccess::Kind::PortNode:
       SLANG_UNREACHABLE;
     }
   }

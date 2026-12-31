@@ -1,5 +1,6 @@
 add_library(
   netlist
+  BitAlignment.cpp
   BitSliceList.cpp
   BuildPipeline.cpp
   CanonicalBodyResolver.cpp

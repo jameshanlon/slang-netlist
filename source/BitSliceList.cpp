@@ -743,14 +743,9 @@ void BitSliceList::pushConstant(ConstantValue value, const Expression &expr) {
 }
 
 auto BitSliceList::build(const Expression &expr, EvalContext &evalCtx,
-                         BumpAllocator &alloc, bool enabled,
-                         CutRegistry const *cuts, bool splitBitwise)
-    -> BitSliceList {
+                         BumpAllocator &alloc, CutRegistry const *cuts,
+                         bool splitBitwise) -> BitSliceList {
   BitSliceList result;
-  if (!enabled) {
-    result.pushOpaque(expr);
-    return result;
-  }
   buildInto(result, expr, evalCtx, alloc, cuts,
             splitBitwise && !hasWrite(expr) ? BitwiseMode::Split
                                             : BitwiseMode::Keep);

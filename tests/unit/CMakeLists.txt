@@ -1,5 +1,6 @@
 add_executable(
   netlist_unittests
+  BitAlignmentTests.cpp
   BitSliceTests.cpp
   BlackBoxTests.cpp
   BugTests.cpp
