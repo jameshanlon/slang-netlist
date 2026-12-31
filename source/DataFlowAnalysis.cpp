@@ -516,8 +516,14 @@ void DataFlowAnalysis::handle(ast::ConditionalExpression const &expr) {
   auto visitTrue = [&] { visit(expr.left()); };
   auto visitFalse = [&] { visit(expr.right()); };
 
-  if (getState().node != nullptr && expr.knownSide() == nullptr &&
-      armsWrite(expr)) {
+  // A condition that is constant here, such as one on an unrolled loop
+  // variable, leaves the base class to discard the arm it rules out.
+  auto isConstant = [&](auto const &cond) -> bool {
+    return cond.pattern == nullptr && tryEvalBool(*cond.expr);
+  };
+  if (getState().node != nullptr && armsWrite(expr) &&
+      !std::all_of(expr.conditions.begin(), expr.conditions.end(),
+                   isConstant)) {
     visitGuarded(expr.sourceRange, conditions, visitTrue, visitFalse);
   } else if (hasPattern(expr.conditions)) {
     visitWhole(conditions, visitTrue, visitFalse);

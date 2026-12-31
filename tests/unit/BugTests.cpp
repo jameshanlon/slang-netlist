@@ -1207,3 +1207,24 @@ endmodule
     }
   }
 }
+
+TEST_CASE("Issue 182: a write in an arm a constant condition rules out is "
+          "not recorded",
+          "[Bugs]") {
+  // The condition is constant in each unrolled iteration, so the arm never
+  // runs and only the first definition of t reaches z.
+  auto const &tree = R"(
+module m(input logic [7:0] a, b, output logic [3:0] y, output logic [7:0] z);
+  logic [7:0] t;
+  always_comb begin
+    t = a;
+    for (int i = 0; i < 4; i++)
+      y[i] = (i == 7) ? ((t = b) != 0) : a[i];
+    z = t;
+  end
+endmodule
+)";
+  NetlistTest test(tree);
+  CHECK(test.pathExists("m.a", "m.z"));
+  CHECK_FALSE(test.pathExists("m.b", "m.z"));
+}
