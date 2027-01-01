@@ -88,6 +88,7 @@ Generated documentation lives in `docs/`: `user-guide.dox` covers CLI usage, `de
 
 **Common utilities** (`include/common/`):
 - `Utilities`: table formatter and source-location stringifier shared by the netlist library and reporting tools
+- `Output`: the `--format=table|json` and `-o/--output` handling shared by `slang-netlist` and `slang-report`: format selection, rendering string rows (`TableRows`) or a report visitor as a table or JSON, and writing to a file or stdout
 - `Wildcard`: glob-style matching (`*`, `**`/`...`, `?`) and subtree containment (`pathInScope`) over `.`-separated hierarchical names; used by symbol-selection options and the `--scope`/`--name` filters in both `slang-netlist` and `slang-report`
 
 **Analysis and queries** (`include/netlist/`):

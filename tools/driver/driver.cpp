@@ -1,5 +1,6 @@
 #include "slang/driver/Driver.h"
 
+#include "common/Output.hpp"
 #include "common/Utilities.hpp"
 #include "common/Version.hpp"
 #include "netlist/BuilderOptions.hpp"
@@ -23,8 +24,6 @@
 
 #include "fmt/color.h"
 #include "fmt/format.h"
-#include <algorithm>
-#include <cctype>
 #include <chrono>
 #include <iostream>
 #include <string>
@@ -415,57 +414,15 @@ auto main(int argc, char **argv) -> int {
     Config::getInstance().quietEnabled = true;
   }
 
-  // Output format for the tabular query commands.
-  enum class Format { Table, Json };
-  auto outputFormat = Format::Table;
-  if (format) {
-    if (*format == "json") {
-      outputFormat = Format::Json;
-    } else if (*format == "table") {
-      outputFormat = Format::Table;
-    } else {
-      fmt::print(stderr,
-                 "error: unknown --format value '{}'; expected 'table' or "
-                 "'json'\n",
-                 *format);
-      return 1;
-    }
+  auto outputFormat = selectOutputFormat(format);
+  if (!outputFormat) {
+    return 1;
   }
 
-  auto writeOutput = [&](std::string_view content) {
-    if (outputFile && *outputFile != "-") {
-      OS::writeFile(*outputFile, content);
-    } else {
-      OS::print(content);
-    }
-  };
-
-  // Emit a table either as a formatted text table or as a JSON array of
-  // objects keyed by the lower-cased column headers.
-  auto emitTable = [&](Utilities::Row const &header,
-                       Utilities::Table const &table) {
-    if (outputFormat == Format::Json) {
-      JsonWriter writer;
-      writer.setPrettyPrint(true);
-      writer.startArray();
-      for (auto const &row : table) {
-        writer.startObject();
-        for (size_t i = 0; i < header.size() && i < row.size(); ++i) {
-          std::string key(header[i].size(), '\0');
-          std::transform(header[i].begin(), header[i].end(), key.begin(),
-                         [](unsigned char c) { return std::tolower(c); });
-          writer.writeProperty(key);
-          writer.writeValue(row[i]);
-        }
-        writer.endObject();
-      }
-      writer.endArray();
-      writeOutput(fmt::format("{}\n", writer.view()));
-    } else {
-      netlist::FormatBuffer buffer;
-      Utilities::formatTable(buffer, header, table);
-      writeOutput(buffer.str());
-    }
+  auto emitTable = [&](Utilities::Row header, Utilities::Table table) {
+    writeOutput(outputFile,
+                renderOutput(*outputFormat,
+                             TableRows{std::move(header), std::move(table)}));
   };
 
   QueryFilters const filters{.scopes = std::move(scopeFilters),
@@ -478,7 +435,7 @@ auto main(int argc, char **argv) -> int {
       table.push_back(
           Utilities::Row{std::move(row.name), std::move(row.location)});
     }
-    emitTable({"Name", "Location"}, table);
+    emitTable({"Name", "Location"}, std::move(table));
   };
 
   using Clock = std::chrono::steady_clock;
@@ -832,7 +789,7 @@ auto main(int argc, char **argv) -> int {
                                        std::string(ast::toString(row.edge)),
                                        std::move(row.location)});
       }
-      emitTable({"Name", "Edge", "Location"}, table);
+      emitTable({"Name", "Edge", "Location"}, std::move(table));
       printStats();
       return 0;
     }
@@ -846,7 +803,7 @@ auto main(int argc, char **argv) -> int {
         table.push_back(
             Utilities::Row{std::move(row.value), std::move(row.location)});
       }
-      emitTable({"Value", "Location"}, table);
+      emitTable({"Value", "Location"}, std::move(table));
       printStats();
       return 0;
     }
@@ -861,7 +818,7 @@ auto main(int argc, char **argv) -> int {
                                        std::move(row.description),
                                        std::move(row.location)});
       }
-      emitTable({"Bits", "Driver", "Location"}, table);
+      emitTable({"Bits", "Driver", "Location"}, std::move(table));
       printStats();
       return 0;
     }

@@ -69,7 +69,7 @@ public:
   }
 
   /// Render the collected information as a human-readable table.
-  void report(netlist::FormatBuffer &buffer) {
+  void report(netlist::FormatBuffer &buffer) const {
     auto header = static_cast<Derived const *>(this)->tableHeader();
     auto table = netlist::Utilities::Table{};
     for (auto const &item : items) {
@@ -79,7 +79,7 @@ public:
   }
 
   /// Render the collected information as a JSON array of objects.
-  void report(JsonWriter &writer) {
+  void report(JsonWriter &writer) const {
     writer.startArray();
     for (auto const &item : items) {
       static_cast<Derived const *>(this)->emitJsonItem(writer, item);
