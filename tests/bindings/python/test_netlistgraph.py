@@ -12,23 +12,32 @@ class NetlistGraphTest:
     running.
     """
 
-    def __init__(self, code: str):
+    def __init__(self, code: str = None, path: str = None, **options):
+        """
+        Build from @p code, or from the file at @p path, passing @p options
+        to `NetlistGraph.build`.
+        """
 
         # Compile the test.
-        self.tree = pyslang.syntax.SyntaxTree.fromText(code)
+        if path is not None:
+            self.tree = pyslang.syntax.SyntaxTree.fromFile(path)
+        else:
+            self.tree = pyslang.syntax.SyntaxTree.fromText(code)
         self.compilation = pyslang.ast.Compilation()
         self.compilation.addSyntaxTree(self.tree)
         diagnostics = self.compilation.getAllDiagnostics()
         assert len(diagnostics) == 0
+        pyslang_netlist.VisitAll().run(self.compilation)
         self.compilation.freeze()
 
         # Run analysis.
         self.analysis_manager = pyslang.analysis.AnalysisManager()
         self.analysis_manager.analyze(self.compilation)
+        self.compilation.unfreeze()
 
         # Build the netlist.
         self.graph = pyslang_netlist.NetlistGraph()
-        self.graph.build(self.compilation, self.analysis_manager)
+        self.graph.build(self.compilation, self.analysis_manager, **options)
 
 
 class TestNetlistGraph(unittest.TestCase):

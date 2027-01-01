@@ -15,6 +15,11 @@ Library features:
   `QueryFilters` applies the `--scope` and `--name` filters and `NodeSpec`
   parses `name[hi:lo]`.
 
+Python bindings:
+* Expose `NetlistQuery`, `QueryFilters`, `NodeSpec`, the query row types,
+  `describe_node` and `describe_operation`, so the `slang-netlist` queries
+  can be run from Python.
+
 Library changes:
 * Keep a control dependency and a data dependency between the same pair of
   nodes on separate edges. The control dependency was absorbed into the data
@@ -25,6 +30,9 @@ Library changes:
   of them is written, so a branch no longer copies every value the block has
   seen. Blocks with many branches, such as unrolled nested loops, build
   several times faster.
+* Decompose a replication once rather than once per copy, and align the two
+  sides of an assignment in a single pass, so that wide replications such as
+  `{65536{s}}` no longer take seconds to build. (#195, @xzifork)
 
 Bug fixes:
 * Read an assignment's right-hand side before driving its target, so
@@ -71,6 +79,10 @@ Bug fixes:
   `@(posedge clk iff en)`, to the register it gates.
 * Skip dead operands of constant `?:`, `&&`, `||` and `->` expressions in
   port connections.
+* Connect a driver of an output port to every port node it overlaps. When a
+  concatenation in the parent split the port into several nodes, a driver
+  covering more than one of them, such as `assign o = i + 1'b1;` with
+  `--no-resolve-assign-bits`, was not connected to the port at all.
 
 ## [v0.14.0]
 

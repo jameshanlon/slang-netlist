@@ -274,3 +274,26 @@ endmodule
   }
   CHECK(foundReadEdge);
 }
+
+TEST_CASE("Interface parameter used as a mask", "[Interface]") {
+  auto const &tree = R"(
+interface bus;
+  localparam logic [3:0] MASK = 4'b0011;
+endinterface
+
+module sub(bus b, input logic [3:0] a, output logic [3:0] y);
+  assign y = a & b.MASK;
+endmodule
+
+module m(input logic [3:0] a, output logic [3:0] y);
+  bus b();
+  sub u(.b(b), .a(a), .y(y));
+endmodule
+)";
+  const NetlistTest test(tree);
+  // Only the unmasked bits of a are read.
+  auto const *a = test.graph.lookup("m.u.a");
+  REQUIRE(a != nullptr);
+  REQUIRE(a->outDegree() == 1);
+  CHECK((*a->getOutEdges().begin())->bounds.toPair() == std::pair{0, 1});
+}
