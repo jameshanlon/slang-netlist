@@ -1,5 +1,6 @@
 #pragma once
 
+#include <string>
 #include <string_view>
 
 namespace slang::netlist {
@@ -154,15 +155,25 @@ inline auto wildcardMatch(const char *text, const char *pattern) -> bool {
   return *text == '\0';
 }
 
-/// Return true if @p path is @p scope itself or a descendant of it, treating
-/// `.` as the hierarchy separator. So `top.cpu` contains `top.cpu` and
-/// `top.cpu.alu.x`, but not `top.cpu2`. Matching is literal; use
-/// wildcardMatch for glob patterns.
+/// Return true if @p path is, or is a descendant of, a path matching the glob
+/// @p scope, treating `.` as the hierarchy separator. So `top.cpu` contains
+/// `top.cpu` and `top.cpu.alu.x`, but not `top.cpu2`, and `top.cpu*` also
+/// contains `top.cpu2.x`.
 inline auto pathInScope(std::string_view path, std::string_view scope) -> bool {
-  if (path.size() < scope.size() || path.substr(0, scope.size()) != scope) {
-    return false;
+  std::string const pattern(scope);
+  std::string prefix(path);
+  for (size_t end = 0; end != std::string::npos;) {
+    end = prefix.find('.', end + 1);
+    auto const cut = end == std::string::npos ? prefix.size() : end;
+    auto const saved = prefix[cut];
+    prefix[cut] = '\0';
+    auto const matched = wildcardMatch(prefix.c_str(), pattern.c_str());
+    prefix[cut] = saved;
+    if (matched) {
+      return true;
+    }
   }
-  return path.size() == scope.size() || path[scope.size()] == '.';
+  return false;
 }
 
 } // namespace slang::netlist
