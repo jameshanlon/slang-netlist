@@ -73,6 +73,10 @@ Bug fixes:
   `@(posedge clk iff en)`, to the register it gates.
 * Skip dead operands of constant `?:`, `&&`, `||` and `->` expressions in
   port connections.
+* Connect a driver of an output port to every port node it overlaps. When a
+  concatenation in the parent split the port into several nodes, a driver
+  covering more than one of them, such as `assign o = i + 1'b1;` with
+  `--no-resolve-assign-bits`, was not connected to the port at all.
 
 ## [v0.14.0]
 
