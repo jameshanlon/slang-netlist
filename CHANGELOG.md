@@ -30,6 +30,9 @@ Library changes:
   of them is written, so a branch no longer copies every value the block has
   seen. Blocks with many branches, such as unrolled nested loops, build
   several times faster.
+* Decompose a replication once rather than once per copy, and align the two
+  sides of an assignment in a single pass, so that wide replications such as
+  `{65536{s}}` no longer take seconds to build. (#195, @xzifork)
 
 Bug fixes:
 * Read an assignment's right-hand side before driving its target, so

@@ -124,6 +124,26 @@ TEST_CASE("BitSliceList: replication produces N copies", "[BitSliceList]") {
   }
 }
 
+TEST_CASE("BitSliceList: wide replication", "[BitSliceList]") {
+  constexpr uint64_t width = 65536;
+  ExprHarness h("logic [1:0] a; logic [65535:0] r; assign r = {32768{a}};");
+  auto list = BitSliceList::build(*h.expr, *h.evalCtx, h.alloc);
+  REQUIRE(list.size() == width / 2);
+  CHECK(list[0].concatLo == 0);
+  CHECK(list[0].concatHi == 2);
+  CHECK(list[list.size() - 1].concatLo == width - 2);
+  CHECK(list[list.size() - 1].concatHi == width);
+
+  // Each copy reads a from its own offset.
+  auto segments = alignSegments(list, list);
+  REQUIRE(segments.size() == list.size());
+  auto const &last = segments.back();
+  CHECK(last.concatLo == width - 2);
+  REQUIRE(last.rhsSources.size() == 1);
+  CHECK(last.rhsSources[0].srcLo == width - 2);
+  CHECK(last.rhsSources[0].srcHi == width);
+}
+
 TEST_CASE("BitSliceList: replication of multi-bit operand", "[BitSliceList]") {
   ExprHarness h("logic [1:0] a; logic [3:0] r; assign r = {2{a}};");
   auto list = BitSliceList::build(*h.expr, *h.evalCtx, h.alloc);
@@ -161,9 +181,9 @@ TEST_CASE("BitSliceList: widening conversion prepends zero-extension constant",
   CHECK(list[1].sources[0].kind == BitSliceSource::Kind::Constant);
   CHECK(list[1].concatLo == 4);
   CHECK(list[1].concatHi == 8);
-  REQUIRE(list[1].sources[0].constantValue.isInteger());
-  CHECK(list[1].sources[0].constantValue.integer().getBitWidth() == 4);
-  CHECK(list[1].sources[0].constantValue.integer() == 0);
+  REQUIRE(list[1].sources[0].constantValue->isInteger());
+  CHECK(list[1].sources[0].constantValue->integer().getBitWidth() == 4);
+  CHECK(list[1].sources[0].constantValue->integer() == 0);
 }
 
 TEST_CASE("BitSliceList: widening signed conversion stays as padding",
@@ -295,7 +315,7 @@ auto describe(BitSliceList const &list) -> std::string {
         result += "T";
         break;
       case BitSliceSource::Kind::Constant:
-        result += src.constantValue.toString();
+        result += src.constantValue->toString();
         break;
       default:
         result += "?";
@@ -328,6 +348,24 @@ TEST_CASE("BitSliceList: bitwise operators", "[BitSliceList]") {
       {"a & {MASK[1:0], b[1:0]}", "[0,2)LL[2,4)L"},
       {"a & {MASK[3:2], b[1:0]}", "[0,2)LL[2,4)2'b0"},
       {"a & ~4'b1100", "[0,2)L[2,4)2'b0"},
+      // Constants are found inside the operand too.
+      {"a & t4'(MASK[2:1])", "[0,1)L[1,4)3'b0"},
+      {"a & {2{MASK[2:1]}}", "[0,1)L[1,2)1'b0[2,3)L[3,4)1'b0"},
+      {"a & (MASK + 4'd1)", "[0,2)2'b0[2,3)L[3,4)1'b0"},
+      {"a & t4'(1'b0 && s)", "[0,4)4'b0"},
+      {"a & t4'($bits(b))", "[0,2)2'b0[2,3)L[3,4)1'b0"},
+      {"a & LOW", "[0,2)L[2,4)2'b0"},
+      {"a & t4'(PAIR.lo)", "[0,2)L[2,4)2'b0"},
+      {"a & MASKS[1]", "[0,2)L[2,4)2'b0"},
+      {"a & t4'(-MASK)", "[0,1)L[1,2)1'b0[2,4)L"},
+      {"a & ({2{MASK[1:0]}} + 4'd4)", "[0,2)L[2,4)2'b0"},
+      {"a & t4'({<<{MASK}})", "[0,2)2'b0[2,4)L"},
+      {"a & ((1'b0 ? b : MASK) + 4'd4)", "[0,3)L[3,4)1'b0"},
+      {"a & t4'(MASK inside {4'd3, b})", "[0,1)L[1,4)3'b0"},
+      {"a & $unsigned(MASK)", "[0,2)L[2,4)2'b0"},
+      {"a & $signed(MASK)", "[0,2)L[2,4)2'b0"},
+      {"a & $unsigned(b)", "[0,4)LO"},
+      {"a & invert(MASK)", "[0,2)2'b0[2,4)L"},
       // Zeros combined with zeros stay constant through a second operator.
       {"(a & 4'b0011) | (b & 4'b0110)", "[0,1)L[1,2)LL[2,3)L[3,4)1'b0"},
       // An unknown bit does not decide the result.
@@ -359,6 +397,12 @@ TEST_CASE("BitSliceList: bitwise operators", "[BitSliceList]") {
     DYNAMIC_SECTION(rhs) {
       ExprHarness h("typedef logic [3:0] t4; "
                     "localparam logic [3:0] MASK = 4'b0011; logic s; "
+                    "typedef enum logic [3:0] { LOW = 4'b0011 } mask_t; "
+                    "typedef struct packed { logic [1:0] hi, lo; } pair_t; "
+                    "localparam pair_t PAIR = 4'b0011; "
+                    "function automatic logic [3:0] invert(logic [3:0] x); "
+                    "return ~x; endfunction "
+                    "localparam logic [3:0] MASKS [2] = '{4'b0, 4'b0011}; "
                     "logic signed [1:0] n; logic signed [3:0] p; "
                     "logic [3:0] a, b, r; assign r = " +
                     rhs + ";");
