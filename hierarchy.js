@@ -63,6 +63,7 @@ var hierarchy =
     [ "slang::netlist::SymbolReference", "structslang_1_1netlist_1_1SymbolReference.html", null ],
     [ "slang::netlist::SymbolTable", "classslang_1_1netlist_1_1SymbolTable.html", null ],
     [ "slang::netlist::Utilities::TableFormatConfig", "structslang_1_1netlist_1_1Utilities_1_1TableFormatConfig.html", null ],
+    [ "slang::netlist::TableRows", "structslang_1_1netlist_1_1TableRows.html", null ],
     [ "slang::netlist::TextLocation", "structslang_1_1netlist_1_1TextLocation.html", null ],
     [ "slang::netlist::Utilities", "structslang_1_1netlist_1_1Utilities.html", null ],
     [ "slang::report::ValueInfo", "structslang_1_1report_1_1ValueInfo.html", null ],

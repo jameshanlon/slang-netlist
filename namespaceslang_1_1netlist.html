@@ -98,6 +98,8 @@ $(function(){initNavTree('namespaceslang_1_1netlist.html','',''); });
 <tr class="heading"><td colspan="2"><h2 id="header-nested-classes" class="groupheader"><a id="nested-classes" name="nested-classes"></a>
 Classes</h2></td></tr>
 <tr class="memitem:FormatBuffer" id="r_FormatBuffer"><td class="memItemLeft">class &#160;</td><td class="memItemRight"><a class="el" href="classslang_1_1netlist_1_1FormatBuffer.html">FormatBuffer</a></td></tr>
+<tr class="memitem:TableRows" id="r_TableRows"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structslang_1_1netlist_1_1TableRows.html">TableRows</a></td></tr>
+<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Rows of string cells under a header, renderable as a table or as JSON.  <a href="structslang_1_1netlist_1_1TableRows.html#details">More...</a><br /></td></tr>
 <tr class="memitem:Utilities" id="r_Utilities"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structslang_1_1netlist_1_1Utilities.html">Utilities</a></td></tr>
 <tr class="memitem:BuilderOptions" id="r_BuilderOptions"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structslang_1_1netlist_1_1BuilderOptions.html">BuilderOptions</a></td></tr>
 <tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Caller-supplied options that tune how the netlist graph is built.  <a href="structslang_1_1netlist_1_1BuilderOptions.html#details">More...</a><br /></td></tr>
@@ -153,6 +155,10 @@ Classes</h2></td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-enum-members" class="groupheader"><a id="enum-members" name="enum-members"></a>
 Enumerations</h2></td></tr>
+<tr class="memitem:ac259a03ae79171d3a445d0af40cac918" id="r_ac259a03ae79171d3a445d0af40cac918"><td class="memItemLeft">enum class &#160;</td><td class="memItemRight"><a class="el" href="#ac259a03ae79171d3a445d0af40cac918">OutputFormat</a> { <a class="el" href="#ac259a03ae79171d3a445d0af40cac918a51c45b795d5d18a3e4e0c37e8b20a141">Table</a>
+, <a class="el" href="#ac259a03ae79171d3a445d0af40cac918aeed8d85b888a6c015834240885ee6333">Json</a>
+ }</td></tr>
+<tr class="memdesc:ac259a03ae79171d3a445d0af40cac918"><td class="mdescLeft">&#160;</td><td class="mdescRight">The formats tabular output can be rendered in.  <a href="#ac259a03ae79171d3a445d0af40cac918">More...</a><br /></td></tr>
 <tr class="memitem:a54d6fa1302e7976bc8041a1fdcfcb628" id="r_a54d6fa1302e7976bc8041a1fdcfcb628"><td class="memItemLeft">enum class &#160;</td><td class="memItemRight"><a class="el" href="#a54d6fa1302e7976bc8041a1fdcfcb628">BlackBoxCoverage</a> { <a class="el" href="#a54d6fa1302e7976bc8041a1fdcfcb628a76fbf0ccd7fcd64879c2ff2119dc15a4">Outside</a>
 , <a class="el" href="#a54d6fa1302e7976bc8041a1fdcfcb628ae234de581c9c5ef91322f1469a585f9e">Boundary</a>
 , <a class="el" href="#a54d6fa1302e7976bc8041a1fdcfcb628a09b0f4b749b4a7523156f43d7a93baa0">Contained</a>
@@ -227,6 +233,11 @@ Enumerations</h2></td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-func-members" class="groupheader"><a id="func-members" name="func-members"></a>
 Functions</h2></td></tr>
+<tr class="memitem:a1588e3a9b0f2b9da4a4a65fd0f247632" id="r_a1588e3a9b0f2b9da4a4a65fd0f247632"><td class="memItemLeft">auto&#160;</td><td class="memItemRight"><a class="el" href="#a1588e3a9b0f2b9da4a4a65fd0f247632">selectOutputFormat</a> (std::optional&lt; std::string &gt; const &amp;name) -&gt; std::optional&lt; <a class="el" href="#ac259a03ae79171d3a445d0af40cac918">OutputFormat</a> &gt;</td></tr>
+<tr class="memitem:a9df49af72645a5572fd9ec97e801911e" id="r_a9df49af72645a5572fd9ec97e801911e"><td class="memTemplParams" colspan="2">template&lt;typename Source&gt; </td></tr>
+<tr class="memitem:a9df49af72645a5572fd9ec97e801911e template"><td class="memItemLeft">auto&#160;</td><td class="memItemRight"><a class="el" href="#a9df49af72645a5572fd9ec97e801911e">renderOutput</a> (<a class="el" href="#ac259a03ae79171d3a445d0af40cac918">OutputFormat</a> format, Source const &amp;source) -&gt; std::string</td></tr>
+<tr class="memitem:a1cec078edf5c261d77de98ff59600faa" id="r_a1cec078edf5c261d77de98ff59600faa"><td class="memTemplParams" colspan="2">template&lt;typename Source&gt; </td></tr>
+<tr class="memitem:a1cec078edf5c261d77de98ff59600faa template"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#a1cec078edf5c261d77de98ff59600faa">writeOutput</a> (std::optional&lt; std::string &gt; const &amp;path, <a class="el" href="#ac259a03ae79171d3a445d0af40cac918">OutputFormat</a> format, Source const &amp;source)</td></tr>
 <tr class="memitem:a162cc7d051626bde8c356d0d217fef8f" id="r_a162cc7d051626bde8c356d0d217fef8f"><td class="memItemLeft">auto&#160;</td><td class="memItemRight"><a class="el" href="#a162cc7d051626bde8c356d0d217fef8f">wildcardMatch</a> (const char *text, const char *pattern) -&gt; bool</td></tr>
 <tr class="memitem:ae5ccb936c29cbb5d1eae596208a6c727" id="r_ae5ccb936c29cbb5d1eae596208a6c727"><td class="memItemLeft">auto&#160;</td><td class="memItemRight"><a class="el" href="#ae5ccb936c29cbb5d1eae596208a6c727">pathInScope</a> (std::string_view path, std::string_view scope) -&gt; bool</td></tr>
 <tr class="memitem:a37dbd34a81220652732f5b665772efdd" id="r_a37dbd34a81220652732f5b665772efdd"><td class="memItemLeft">auto&#160;</td><td class="memItemRight"><a class="el" href="#a37dbd34a81220652732f5b665772efdd">file_name</a> (const char *file) -&gt; const char *</td></tr>
@@ -371,6 +382,34 @@ Functions</h2></td></tr>
 <tr><td class="fieldname"><a id="a82b2f8e2e6e404d274ad42bbf1201a6daad58e97c48adae200e2f93f415070237" name="a82b2f8e2e6e404d274ad42bbf1201a6daad58e97c48adae200e2f93f415070237"></a>ArithmeticShiftLeft&#160;</td><td class="fielddoc"></td></tr>
 <tr><td class="fieldname"><a id="a82b2f8e2e6e404d274ad42bbf1201a6da9ee667ea34c20f2e944d5575682a3874" name="a82b2f8e2e6e404d274ad42bbf1201a6da9ee667ea34c20f2e944d5575682a3874"></a>ArithmeticShiftRight&#160;</td><td class="fielddoc"></td></tr>
 <tr><td class="fieldname"><a id="a82b2f8e2e6e404d274ad42bbf1201a6da9d3afea73e90192d96dda8d38c87a4fe" name="a82b2f8e2e6e404d274ad42bbf1201a6da9d3afea73e90192d96dda8d38c87a4fe"></a>Conditional&#160;</td><td class="fielddoc"></td></tr>
+</table>
+
+</div>
+</div>
+<a id="ac259a03ae79171d3a445d0af40cac918" name="ac259a03ae79171d3a445d0af40cac918"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ac259a03ae79171d3a445d0af40cac918">&#9670;&#160;</a></span>OutputFormat</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">enum class <a class="el" href="#ac259a03ae79171d3a445d0af40cac918">slang::netlist::OutputFormat</a></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel strong">strong</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>The formats tabular output can be rendered in. </p>
+<table class="fieldtable">
+<tr><th colspan="2">Enumerator</th></tr><tr><td class="fieldname"><a id="ac259a03ae79171d3a445d0af40cac918a51c45b795d5d18a3e4e0c37e8b20a141" name="ac259a03ae79171d3a445d0af40cac918a51c45b795d5d18a3e4e0c37e8b20a141"></a>Table&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="ac259a03ae79171d3a445d0af40cac918aeed8d85b888a6c015834240885ee6333" name="ac259a03ae79171d3a445d0af40cac918aeed8d85b888a6c015834240885ee6333"></a>Json&#160;</td><td class="fielddoc"></td></tr>
 </table>
 
 </div>
@@ -557,6 +596,56 @@ template&lt;typename... T&gt; </div>
 
 </div>
 </div>
+<a id="a9df49af72645a5572fd9ec97e801911e" name="a9df49af72645a5572fd9ec97e801911e"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a9df49af72645a5572fd9ec97e801911e">&#9670;&#160;</a></span>renderOutput()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<div class="memtemplate">
+template&lt;typename Source&gt; </div>
+      <table class="memname">
+        <tr>
+          <td class="memname">auto slang::netlist::renderOutput </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="#ac259a03ae79171d3a445d0af40cac918">OutputFormat</a></td>          <td class="paramname"><span class="paramname"><em>format</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">Source const &amp;</td>          <td class="paramname"><span class="paramname"><em>source</em></span>&#160;) -&gt; std::string</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<p>Render <code class="param">source</code> in <code class="param">format</code>. The source provides <span class="tt"><a class="el" href="namespaceslang_1_1report.html">report</a>(<a class="el" href="classslang_1_1netlist_1_1FormatBuffer.html">FormatBuffer</a>&amp;)</span> for tables and <span class="tt"><a class="el" href="namespaceslang_1_1report.html">report</a>(JsonWriter&amp;)</span> for JSON. </p>
+
+</div>
+</div>
+<a id="a1588e3a9b0f2b9da4a4a65fd0f247632" name="a1588e3a9b0f2b9da4a4a65fd0f247632"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a1588e3a9b0f2b9da4a4a65fd0f247632">&#9670;&#160;</a></span>selectOutputFormat()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">auto slang::netlist::selectOutputFormat </td>
+          <td>(</td>
+          <td class="paramtype">std::optional&lt; std::string &gt; const &amp;</td>          <td class="paramname"><span class="paramname"><em>name</em></span></td><td>)</td>
+          <td> -&gt; std::optional&lt; <a class="el" href="#ac259a03ae79171d3a445d0af40cac918">OutputFormat</a> &gt;</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel inline">inline</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+<p>Select the output format named by a <span class="tt">--format</span> option, defaulting to a table when none is given. Prints an error to stderr and returns nothing if the name is not recognised. </p>
+
+</div>
+</div>
 <a id="a900f7b5300444205760f61d685418186" name="a900f7b5300444205760f61d685418186"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a900f7b5300444205760f61d685418186">&#9670;&#160;</a></span>toString()</h2>
 
@@ -623,6 +712,35 @@ template&lt;typename... T&gt; </div>
 <p>Glob-style pattern matching against hierarchical names whose path segments are separated by <span class="tt">.</span>.</p>
 <p>Pattern syntax: <span class="tt">*</span> zero or more characters within a single path segment (does not match <span class="tt">.</span>). <span class="tt">**</span> zero or more characters across path boundaries (matches <span class="tt">.</span>). Recursive equivalent of <span class="tt">*</span>. <span class="tt">...</span> same as <span class="tt">**</span>. Spelled this way for consistency with the LRM-native form used elsewhere in slang. <span class="tt">?</span> exactly one character within a single path segment (does not match <span class="tt">.</span>). anything matched literally. else</p>
 <p>When a recursive wildcard is adjacent to a literal <span class="tt">.</span> in the pattern, that <span class="tt">.</span> is treated as an optional segment boundary, so <span class="tt">a.**.b</span> matches <span class="tt">a.b</span>, <span class="tt">a.x.b</span>, and <span class="tt">a.x.y.b</span>. This mirrors the gitignore-style <span class="tt">/**/</span> and slang's LRM-style <span class="tt">.../</span> handling, where the recursive wildcard can stand in for zero or more intermediate path segments. </p>
+
+</div>
+</div>
+<a id="a1cec078edf5c261d77de98ff59600faa" name="a1cec078edf5c261d77de98ff59600faa"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a1cec078edf5c261d77de98ff59600faa">&#9670;&#160;</a></span>writeOutput()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<div class="memtemplate">
+template&lt;typename Source&gt; </div>
+      <table class="memname">
+        <tr>
+          <td class="memname">void slang::netlist::writeOutput </td>
+          <td>(</td>
+          <td class="paramtype">std::optional&lt; std::string &gt; const &amp;</td>          <td class="paramname"><span class="paramname"><em>path</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="#ac259a03ae79171d3a445d0af40cac918">OutputFormat</a></td>          <td class="paramname"><span class="paramname"><em>format</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">Source const &amp;</td>          <td class="paramname"><span class="paramname"><em>source</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<p>Render <code class="param">source</code> in <code class="param">format</code> and write it to the file at <code class="param">path</code>, or to stdout if no path is given or the path is <span class="tt">-</span>. </p>
 
 </div>
 </div>

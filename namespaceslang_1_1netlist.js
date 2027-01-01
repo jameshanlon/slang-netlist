@@ -1,6 +1,7 @@
 var namespaceslang_1_1netlist =
 [
     [ "FormatBuffer", "classslang_1_1netlist_1_1FormatBuffer.html", "classslang_1_1netlist_1_1FormatBuffer" ],
+    [ "TableRows", "structslang_1_1netlist_1_1TableRows.html", "structslang_1_1netlist_1_1TableRows" ],
     [ "Utilities", "structslang_1_1netlist_1_1Utilities.html", "structslang_1_1netlist_1_1Utilities" ],
     [ "BuilderOptions", "structslang_1_1netlist_1_1BuilderOptions.html", "structslang_1_1netlist_1_1BuilderOptions" ],
     [ "BuildProfile", "structslang_1_1netlist_1_1BuildProfile.html", "structslang_1_1netlist_1_1BuildProfile" ],
@@ -97,6 +98,10 @@ var namespaceslang_1_1netlist =
       [ "ArithmeticShiftRight", "namespaceslang_1_1netlist.html#a82b2f8e2e6e404d274ad42bbf1201a6da9ee667ea34c20f2e944d5575682a3874", null ],
       [ "Conditional", "namespaceslang_1_1netlist.html#a82b2f8e2e6e404d274ad42bbf1201a6da9d3afea73e90192d96dda8d38c87a4fe", null ]
     ] ],
+    [ "OutputFormat", "namespaceslang_1_1netlist.html#ac259a03ae79171d3a445d0af40cac918", [
+      [ "Table", "namespaceslang_1_1netlist.html#ac259a03ae79171d3a445d0af40cac918a51c45b795d5d18a3e4e0c37e8b20a141", null ],
+      [ "Json", "namespaceslang_1_1netlist.html#ac259a03ae79171d3a445d0af40cac918aeed8d85b888a6c015834240885ee6333", null ]
+    ] ],
     [ "DebugMessage", "namespaceslang_1_1netlist.html#a9a118469fdc4518b5d58dc522ade2555", null ],
     [ "describeNode", "namespaceslang_1_1netlist.html#a7e00e1a070ea25c4d17314d162394960", null ],
     [ "describeOperation", "namespaceslang_1_1netlist.html#a10f0ff8eeee293e0e80bc24478359efd", null ],
@@ -104,7 +109,10 @@ var namespaceslang_1_1netlist =
     [ "InfoMessage", "namespaceslang_1_1netlist.html#a113f4e7830139ba7f342ae3fe2171706", null ],
     [ "operationKindFromString", "namespaceslang_1_1netlist.html#a1ae17d6a008c5044d0b5f888845ddd3a", null ],
     [ "pathInScope", "namespaceslang_1_1netlist.html#ae5ccb936c29cbb5d1eae596208a6c727", null ],
+    [ "renderOutput", "namespaceslang_1_1netlist.html#a9df49af72645a5572fd9ec97e801911e", null ],
+    [ "selectOutputFormat", "namespaceslang_1_1netlist.html#a1588e3a9b0f2b9da4a4a65fd0f247632", null ],
     [ "toString", "namespaceslang_1_1netlist.html#a900f7b5300444205760f61d685418186", null ],
     [ "toSymbol", "namespaceslang_1_1netlist.html#a3eac3359ab65e3573b3a9b13e33c60dd", null ],
-    [ "wildcardMatch", "namespaceslang_1_1netlist.html#a162cc7d051626bde8c356d0d217fef8f", null ]
+    [ "wildcardMatch", "namespaceslang_1_1netlist.html#a162cc7d051626bde8c356d0d217fef8f", null ],
+    [ "writeOutput", "namespaceslang_1_1netlist.html#a1cec078edf5c261d77de98ff59600faa", null ]
 ];

@@ -1,9 +1,14 @@
 var searchData=
 [
-  ['value_0',['value',['../classslang_1_1netlist_1_1Constant.html#a4766dc6e2fdb8b5be6a40a03ae3a103a',1,'slang::netlist::Constant::value'],['../structslang_1_1netlist_1_1ConstantRow.html#a07d789aeabb806189e15b770ad8b3715',1,'slang::netlist::ConstantRow::value']]],
-  ['valueinfo_1',['ValueInfo',['../structslang_1_1report_1_1ValueInfo.html',1,'slang::report']]],
-  ['variable_2',['Variable',['../classslang_1_1netlist_1_1Variable.html',1,'slang::netlist::Variable'],['../classslang_1_1netlist_1_1Variable.html#a6ee99f99b01ba524926508b8e6e96be6',1,'slang::netlist::Variable::Variable()'],['../namespaceslang_1_1netlist.html#af70e1b4b94ef56a8ec79732048337abba47c14840d8e15331fa420b9b2f757cd9',1,'slang::netlist::Variable']]],
-  ['variableinfo_3',['VariableInfo',['../structslang_1_1report_1_1VariableInfo.html',1,'slang::report']]],
-  ['visitall_4',['VisitAll',['../structslang_1_1netlist_1_1VisitAll.html',1,'slang::netlist']]],
-  ['visitall_2ehpp_5',['VisitAll.hpp',['../VisitAll_8hpp.html',1,'']]]
+  ['ubuntu_20docker_20environment_0',['Ubuntu Docker environment',['../developer-guide.html#ubuntu-docker',1,'']]],
+  ['unaryminus_1',['UnaryMinus',['../namespaceslang_1_1netlist.html#a82b2f8e2e6e404d274ad42bbf1201a6da87c80963dae5cd099e3a377e4d314b20',1,'slang::netlist']]],
+  ['unaryplus_2',['UnaryPlus',['../namespaceslang_1_1netlist.html#a82b2f8e2e6e404d274ad42bbf1201a6da07d4e3e88b94702752d028c9f44e7e5c',1,'slang::netlist']]],
+  ['unionwith_3',['unionWith',['../structslang_1_1netlist_1_1DriverBitRange.html#aca0877caafc1410c5aba4ba149d684ac',1,'slang::netlist::DriverBitRange']]],
+  ['unit_20tests_4',['Unit tests',['../developer-guide.html#unit-tests',1,'']]],
+  ['usage_5',['CLI usage',['../user-guide.html#cli-usage',1,'']]],
+  ['use_20cases_6',['Potential use cases',['../user-guide.html#use-cases',1,'']]],
+  ['user_20guide_7',['User guide',['../user-guide.html',1,'']]],
+  ['user_2dguide_2edox_8',['user-guide.dox',['../user-guide_8dox.html',1,'']]],
+  ['utilities_9',['Utilities',['../structslang_1_1netlist_1_1Utilities.html',1,'slang::netlist']]],
+  ['utilities_2ehpp_10',['Utilities.hpp',['../Utilities_8hpp.html',1,'']]]
 ];

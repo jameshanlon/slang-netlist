@@ -107,10 +107,10 @@ Inheritance diagram for slang::report::ReportVisitorBase&lt; Derived, Info &gt;:
 Public Member Functions</h2></td></tr>
 <tr class="memitem:a0f102fb6516ad8b043b617e1b957429c" id="r_a0f102fb6516ad8b043b617e1b957429c"><td class="memItemLeft">&#160;</td><td class="memItemRight"><a class="el" href="#a0f102fb6516ad8b043b617e1b957429c">ReportVisitorBase</a> (ast::Compilation &amp;<a class="el" href="#a05dba36af44c116cf9c73b8b441b5245">compilation</a>)</td></tr>
 <tr class="memitem:a8d6af2ad3972785e820b5fac81d9ff57" id="r_a8d6af2ad3972785e820b5fac81d9ff57"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#a8d6af2ad3972785e820b5fac81d9ff57">setNameFilters</a> (std::vector&lt; std::string &gt; filters)</td></tr>
-<tr class="memitem:adf985daeb7727fcd55f24e5766db8fb9" id="r_adf985daeb7727fcd55f24e5766db8fb9"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#adf985daeb7727fcd55f24e5766db8fb9">report</a> (<a class="el" href="classslang_1_1netlist_1_1FormatBuffer.html">netlist::FormatBuffer</a> &amp;buffer)</td></tr>
-<tr class="memdesc:adf985daeb7727fcd55f24e5766db8fb9"><td class="mdescLeft">&#160;</td><td class="mdescRight">Render the collected information as a human-readable table.  <br /></td></tr>
-<tr class="memitem:a1205f20b35ac757ef423a0c4356a4789" id="r_a1205f20b35ac757ef423a0c4356a4789"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#a1205f20b35ac757ef423a0c4356a4789">report</a> (JsonWriter &amp;writer)</td></tr>
-<tr class="memdesc:a1205f20b35ac757ef423a0c4356a4789"><td class="mdescLeft">&#160;</td><td class="mdescRight">Render the collected information as a JSON array of objects.  <br /></td></tr>
+<tr class="memitem:a3840a715d0e1baede0e20ce9c8768060" id="r_a3840a715d0e1baede0e20ce9c8768060"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#a3840a715d0e1baede0e20ce9c8768060">report</a> (<a class="el" href="classslang_1_1netlist_1_1FormatBuffer.html">netlist::FormatBuffer</a> &amp;buffer) const</td></tr>
+<tr class="memdesc:a3840a715d0e1baede0e20ce9c8768060"><td class="mdescLeft">&#160;</td><td class="mdescRight">Render the collected information as a human-readable table.  <br /></td></tr>
+<tr class="memitem:a43bd7636327f94f7de5b219ae5d0bb37" id="r_a43bd7636327f94f7de5b219ae5d0bb37"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#a43bd7636327f94f7de5b219ae5d0bb37">report</a> (JsonWriter &amp;writer) const</td></tr>
+<tr class="memdesc:a43bd7636327f94f7de5b219ae5d0bb37"><td class="mdescLeft">&#160;</td><td class="mdescRight">Render the collected information as a JSON array of objects.  <br /></td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pro-methods" class="groupheader"><a id="pro-methods" name="pro-methods"></a>
 Protected Member Functions</h2></td></tr>
@@ -218,8 +218,8 @@ template&lt;typename Derived, typename Info&gt; </div>
 
 </div>
 </div>
-<a id="a1205f20b35ac757ef423a0c4356a4789" name="a1205f20b35ac757ef423a0c4356a4789"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a1205f20b35ac757ef423a0c4356a4789">&#9670;&#160;</a></span>report() <span class="overload">[1/2]</span></h2>
+<a id="a43bd7636327f94f7de5b219ae5d0bb37" name="a43bd7636327f94f7de5b219ae5d0bb37"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a43bd7636327f94f7de5b219ae5d0bb37">&#9670;&#160;</a></span>report() <span class="overload">[1/2]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -233,7 +233,7 @@ template&lt;typename Derived, typename Info&gt; </div>
           <td class="memname">void <a class="el" href="classslang_1_1report_1_1ReportVisitorBase.html">slang::report::ReportVisitorBase</a>&lt; Derived, Info &gt;::report </td>
           <td>(</td>
           <td class="paramtype">JsonWriter &amp;</td>          <td class="paramname"><span class="paramname"><em>writer</em></span></td><td>)</td>
-          <td></td>
+          <td> const</td>
         </tr>
       </table>
   </td>
@@ -247,8 +247,8 @@ template&lt;typename Derived, typename Info&gt; </div>
 
 </div>
 </div>
-<a id="adf985daeb7727fcd55f24e5766db8fb9" name="adf985daeb7727fcd55f24e5766db8fb9"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#adf985daeb7727fcd55f24e5766db8fb9">&#9670;&#160;</a></span>report() <span class="overload">[2/2]</span></h2>
+<a id="a3840a715d0e1baede0e20ce9c8768060" name="a3840a715d0e1baede0e20ce9c8768060"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a3840a715d0e1baede0e20ce9c8768060">&#9670;&#160;</a></span>report() <span class="overload">[2/2]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -262,7 +262,7 @@ template&lt;typename Derived, typename Info&gt; </div>
           <td class="memname">void <a class="el" href="classslang_1_1report_1_1ReportVisitorBase.html">slang::report::ReportVisitorBase</a>&lt; Derived, Info &gt;::report </td>
           <td>(</td>
           <td class="paramtype"><a class="el" href="classslang_1_1netlist_1_1FormatBuffer.html">netlist::FormatBuffer</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>buffer</em></span></td><td>)</td>
-          <td></td>
+          <td> const</td>
         </tr>
       </table>
   </td>
