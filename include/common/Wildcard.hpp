@@ -161,7 +161,8 @@ inline auto wildcardMatch(const char *text, const char *pattern) -> bool {
 /// contains `top.cpu2.x`.
 inline auto pathInScope(std::string_view path, std::string_view scope) -> bool {
   // A trailing `.**` matches the empty string or any `.`-led suffix.
-  std::string const pattern = std::string(scope) + ".**";
+  std::string const pattern =
+      std::string(scope) + (scope.ends_with('.') ? "**" : ".**");
   return wildcardMatch(std::string(path).c_str(), pattern.c_str());
 }
 

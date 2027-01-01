@@ -141,4 +141,8 @@ TEST_CASE("pathInScope glob scopes", "[Wildcard]") {
   // A recursive wildcard matches at any depth.
   CHECK(pathInScope("top.a.x.b.c", "top.**.b"));
   CHECK_FALSE(pathInScope("other.b", "top.**.b"));
+
+  // A trailing separator does not widen the scope.
+  CHECK(pathInScope("top.cpu.x", "top.cpu."));
+  CHECK_FALSE(pathInScope("top.cpu2.x", "top.cpu."));
 }

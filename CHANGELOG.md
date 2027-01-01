@@ -30,7 +30,9 @@ Driver changes:
   scope.
 * `--fan-out`, `--fan-in`, `--sensitivity` and `--constant-drivers` take an
   exact path with an optional bit range, like `--drivers`, and combine their
-  results over every node with that path. `--sensitivity` no longer treats
+  results over every node with that path. `--from` and `--to` take the same
+  form, and a path search tries each node an endpoint resolves to. A name or
+  range that matches no node is an error. `--sensitivity` no longer treats
   its argument as a glob. `--fan-out` and `--fan-in` previously followed only
   one of the nodes sharing a path, so the cone from a signal split at port
   connection boundaries was incomplete.

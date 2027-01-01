@@ -430,6 +430,21 @@ comb-loop.sv:10:10: note: assignment
         self.assertIn("top.a", r.stdout)
         self.assertNotIn("top.b", r.stdout)
 
+    def test_path_tries_every_node_sharing_a_name(self):
+        # Each endpoint may resolve to several nodes, or be narrowed by a range.
+        for args in (
+            ("--from", "top.a", "--to", "top.s.p"),
+            ("--from", "top.b", "--to", "top.s.p"),
+            ("--from", "top.s.p[1:0]", "--to", "top.y"),
+        ):
+            with self.subTest(args=args):
+                self.run_tool(*args, source=SPLIT_SV)
+                self.run_tool(*args, "--netlist-dot", "-", source=SPLIT_SV)
+        r = self.run_tool(
+            "--from", "top.a", "--to", "top.s.p[1:0]", source=SPLIT_SV, check=False
+        )
+        self.assertIn("no path", r.stderr)
+
     def test_sensitivity_exact_name(self):
         # --sensitivity looks up an exact path rather than a glob.
         r = self.run_tool("--sensitivity", "m.*", source=SENS_SV, check=False)

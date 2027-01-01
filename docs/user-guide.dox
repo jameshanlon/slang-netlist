@@ -119,13 +119,15 @@ combinational fan-out cone from the node (equivalent to @c --fan-out), and
 (equivalent to @c --fan-in). An explicit @c --fan-out / @c --fan-in takes
 precedence over the aliased endpoint.
 
-The single-node queries (@c --fan-out, @c --fan-in, @c --sensitivity,
-@c --constant-drivers and @c --drivers) take an exact hierarchical path, not a
-glob, with an optional bit-range suffix such as @c m.sig[3:0] or @c m.sig[2].
+The single-node queries (@c --from, @c --to, @c --fan-out, @c --fan-in,
+@c --sensitivity, @c --constant-drivers and @c --drivers) take an exact
+hierarchical path, not a glob, with an optional bit-range suffix such as
+@c m.sig[3:0] or @c m.sig[2].
 Several nodes can share a path, such as the slices of a signal split at the
 bit boundaries of a port connection, or a register and the output port it
 drives. A query combines its results over every node with the path whose bits
-overlap the range, and fails if there is none.
+overlap the range, and fails if there is none. A path query reports the first
+path it finds between any of the start and finish nodes.
 
 @c --fan-out @c \<name\>: report the combinational fan-out cone from a named
 node (all nodes reachable via combinational edges, stopping at registers).
