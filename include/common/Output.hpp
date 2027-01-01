@@ -5,12 +5,10 @@
 
 #include "slang/text/Json.h"
 #include "slang/util/OS.h"
+#include "slang/util/String.h"
 
-#include <cctype>
 #include <optional>
 #include <string>
-#include <string_view>
-#include <utility>
 
 #include <fmt/format.h>
 
@@ -49,15 +47,15 @@ struct TableRows {
   /// Render as a JSON array with one object per row, keyed by the lower-cased
   /// column headers.
   void report(JsonWriter &writer) const {
+    auto keys = header;
+    for (auto &key : keys) {
+      strToLower(key);
+    }
     writer.startArray();
     for (auto const &row : rows) {
       writer.startObject();
-      for (size_t i = 0; i < header.size() && i < row.size(); ++i) {
-        std::string key;
-        for (unsigned char c : header[i]) {
-          key.push_back(static_cast<char>(std::tolower(c)));
-        }
-        writer.writeProperty(key);
+      for (size_t i = 0; i < keys.size() && i < row.size(); ++i) {
+        writer.writeProperty(keys[i]);
         writer.writeValue(row[i]);
       }
       writer.endObject();
@@ -81,11 +79,12 @@ auto renderOutput(OutputFormat format, Source const &source) -> std::string {
   return buffer.str();
 }
 
-/// Write @p content to the file at @p path, or to stdout if no path is given
-/// or the path is `-`.
-inline void writeOutput(std::optional<std::string> const &path,
-                        std::string_view content) {
-  OS::writeFile(path.value_or("-"), content);
+/// Render @p source in @p format and write it to the file at @p path, or to
+/// stdout if no path is given or the path is `-`.
+template <typename Source>
+void writeOutput(std::optional<std::string> const &path, OutputFormat format,
+                 Source const &source) {
+  OS::writeFile(path.value_or("-"), renderOutput(format, source));
 }
 
 } // namespace slang::netlist

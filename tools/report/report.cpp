@@ -225,8 +225,7 @@ auto main(int argc, char **argv) -> int {
           sym->visit(visitor);
         }
       }
-      netlist::writeOutput(outputFile,
-                           netlist::renderOutput(*outputFormat, visitor));
+      netlist::writeOutput(outputFile, *outputFormat, visitor);
     };
 
     if (reportPorts) {

@@ -420,9 +420,8 @@ auto main(int argc, char **argv) -> int {
   }
 
   auto emitTable = [&](Utilities::Row header, Utilities::Table table) {
-    writeOutput(outputFile,
-                renderOutput(*outputFormat,
-                             TableRows{std::move(header), std::move(table)}));
+    writeOutput(outputFile, *outputFormat,
+                TableRows{std::move(header), std::move(table)});
   };
 
   QueryFilters const filters{.scopes = std::move(scopeFilters),
