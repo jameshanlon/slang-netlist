@@ -4,6 +4,7 @@
 #include "slang/util/SmallVector.h"
 
 #include <cstdint>
+#include <memory>
 
 namespace slang::ast {
 class Expression;
@@ -53,16 +54,19 @@ struct BitSliceSource {
   const ast::Expression *opaqueExpr = nullptr; // Opaque
   NetlistNode *portNode = nullptr;             // PortNode
   bool padIsSignExtension = false;             // Padding
-  ConstantValue constantValue;                 // Constant
+  // Constant: shared between copies, and held by pointer so that sources of
+  // other kinds stay cheap to move.
+  std::shared_ptr<const ConstantValue> constantValue;
   // Constant: optional source expression for diagnostics/location. Null
   // for synthetic constants (e.g. zero-extension padding).
   const ast::Expression *constantExpr = nullptr;
 
   /// For Lsp and PortNode sources, the source's original bit range in
   /// concat space. Preserved when a source is copied into a re-segmented
-  /// unified slice or an `alignSegments` Segment; the owning slice or
-  /// segment range narrows independently, and `seg.concatLo - src.srcLo`
-  /// recovers the segment's offset into the root symbol's bit range.
+  /// unified slice or referred to by an `alignSegments` Segment; the owning
+  /// slice or segment range narrows independently, and
+  /// `seg.concatLo - src.srcLo` recovers the segment's offset into the root
+  /// symbol's bit range.
   uint64_t srcLo = 0;
   uint64_t srcHi = 0;
 
@@ -105,7 +109,7 @@ struct BitSliceSource {
       -> BitSliceSource {
     BitSliceSource s;
     s.kind = Kind::Constant;
-    s.constantValue = std::move(value);
+    s.constantValue = std::make_shared<const ConstantValue>(std::move(value));
     s.srcLo = srcLo;
     s.srcHi = srcHi;
     s.constantExpr = expr;

@@ -292,3 +292,27 @@ endmodule
   CHECK(test.pathExists("m.start", "m.b"));
   CHECK(test.pathExists("m.stop", "m.b"));
 }
+
+TEST_CASE("Unrolled loop variable used as a mask", "[Loop]") {
+  auto const &tree = (R"(
+module m(input logic [3:0] a, output logic [3:0] b);
+  always_comb
+    for (int i = 1; i < 2; i++)
+      b = a & 4'(i);
+endmodule
+)");
+  NetlistTest test(tree);
+  // Only bit 0 of the mask is set.
+  auto readsInput = [&](int32_t bit) {
+    for (auto const *driver : test.getDrivers("m.b", {bit, bit})) {
+      for (auto const &edge : driver->getInEdges()) {
+        if (edge->getSourceNode().getHierarchicalPath() == "m.a") {
+          return true;
+        }
+      }
+    }
+    return false;
+  };
+  CHECK(readsInput(0));
+  CHECK_FALSE(readsInput(1));
+}

@@ -43,7 +43,7 @@ auto constantAccess(BitSliceSource const &src, Segment const &seg)
   SegmentAccess access;
   access.kind = SegmentAccess::Kind::Constant;
   access.expr = src.constantExpr;
-  auto const &value = src.constantValue;
+  auto const &value = *src.constantValue;
   if (value.isInteger() && value.integer().getBitWidth() != seg.width()) {
     auto offset = seg.concatLo - src.srcLo;
     access.value = ConstantValue(
