@@ -4,11 +4,11 @@
 #include "report/ReportPorts.hpp"
 #include "report/ReportVariables.hpp"
 
+#include "common/Output.hpp"
 #include "common/Version.hpp"
 #include "common/Wildcard.hpp"
 #include "netlist/VisitAll.hpp"
 
-#include "common/FormatBuffer.hpp"
 #include "slang/analysis/AnalysisManager.h"
 #include "slang/ast/ASTSerializer.h"
 #include "slang/ast/Compilation.h"
@@ -153,6 +153,11 @@ auto main(int argc, char **argv) -> int {
     return 0;
   }
 
+  auto outputFormat = netlist::selectOutputFormat(format);
+  if (!outputFormat) {
+    return 1;
+  }
+
   SLANG_TRY {
     if (!driver.processOptions()) {
       return 2;
@@ -211,29 +216,6 @@ auto main(int argc, char **argv) -> int {
 
     compilation->freeze();
 
-    enum class Format { Table, Json };
-    auto outputFormat = Format::Table;
-    if (format) {
-      if (*format == "json") {
-        outputFormat = Format::Json;
-      } else if (*format == "table") {
-        outputFormat = Format::Table;
-      } else {
-        SLANG_THROW(std::runtime_error(
-            fmt::format("unknown --format value '{}'; expected 'table' or "
-                        "'json'",
-                        *format)));
-      }
-    }
-
-    auto writeOutput = [&](std::string_view content) {
-      if (outputFile && *outputFile != "-") {
-        OS::writeFile(*outputFile, content);
-      } else {
-        OS::print(content);
-      }
-    };
-
     auto emit = [&](auto &visitor) {
       visitor.setNameFilters(nameFilters);
       if (scopeSymbols.empty()) {
@@ -243,16 +225,7 @@ auto main(int argc, char **argv) -> int {
           sym->visit(visitor);
         }
       }
-      if (outputFormat == Format::Json) {
-        JsonWriter writer;
-        writer.setPrettyPrint(true);
-        visitor.report(writer);
-        writeOutput(fmt::format("{}\n", writer.view()));
-      } else {
-        netlist::FormatBuffer buf;
-        visitor.report(buf);
-        writeOutput(buf.str());
-      }
+      netlist::writeOutput(outputFile, *outputFormat, visitor);
     };
 
     if (reportPorts) {
