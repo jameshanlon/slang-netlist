@@ -129,6 +129,14 @@ public:
       -> std::optional<std::vector<DriverRow>>;
 
 private:
+  using Cone =
+      std::vector<NetlistNode *> (NetlistGraph::*)(NetlistNode &) const;
+
+  /// Named nodes in the cone @p cone of every node @p spec resolves to.
+  [[nodiscard]] auto coneRows(NodeSpec const &spec, QueryFilters const &filters,
+                              Cone cone) const
+      -> std::optional<std::vector<NodeRow>>;
+
   NetlistGraph const &graph;
 };
 

@@ -121,19 +121,17 @@ auto NetlistQuery::resolve(NodeSpec const &spec) const
 auto NetlistQuery::fanOut(NodeSpec const &spec,
                           QueryFilters const &filters) const
     -> std::optional<std::vector<NodeRow>> {
-  auto nodes = resolve(spec);
-  if (nodes.empty()) {
-    return std::nullopt;
-  }
-  return nodeRows(
-      graph,
-      combine(nodes,
-              [&](NetlistNode &node) { return graph.getCombFanOut(node); }),
-      filters);
+  return coneRows(spec, filters, &NetlistGraph::getCombFanOut);
 }
 
 auto NetlistQuery::fanIn(NodeSpec const &spec,
                          QueryFilters const &filters) const
+    -> std::optional<std::vector<NodeRow>> {
+  return coneRows(spec, filters, &NetlistGraph::getCombFanIn);
+}
+
+auto NetlistQuery::coneRows(NodeSpec const &spec, QueryFilters const &filters,
+                            Cone cone) const
     -> std::optional<std::vector<NodeRow>> {
   auto nodes = resolve(spec);
   if (nodes.empty()) {
@@ -141,8 +139,7 @@ auto NetlistQuery::fanIn(NodeSpec const &spec,
   }
   return nodeRows(
       graph,
-      combine(nodes,
-              [&](NetlistNode &node) { return graph.getCombFanIn(node); }),
+      combine(nodes, [&](NetlistNode &node) { return (graph.*cone)(node); }),
       filters);
 }
 
@@ -180,14 +177,18 @@ auto NetlistQuery::constantDrivers(NodeSpec const &spec) const
     return std::nullopt;
   }
   // A signal is tied off only if every node it resolves to is.
-  bool tied = true;
-  auto constants = combine(nodes, [&](NetlistNode &node) {
-    auto drivers = graph.getConstantDrivers(node);
-    tied = tied && !drivers.empty();
-    return drivers;
-  });
-  if (!tied) {
-    return std::vector<ConstantRow>{};
+  std::vector<NetlistNode *> constants;
+  std::unordered_set<NetlistNode const *> seen;
+  for (auto *node : nodes) {
+    auto drivers = graph.getConstantDrivers(*node);
+    if (drivers.empty()) {
+      return std::vector<ConstantRow>{};
+    }
+    for (auto *constant : drivers) {
+      if (seen.insert(constant).second) {
+        constants.push_back(constant);
+      }
+    }
   }
   std::vector<ConstantRow> rows;
   for (auto const *constant : constants) {

@@ -433,15 +433,25 @@ auto main(int argc, char **argv) -> int {
     }
   }
 
+  // A lone --from/--to endpoint means "the reachable cone", which is exactly
+  // the combinational fan-out/fan-in from that node. Alias it onto the
+  // corresponding cone selector so every downstream handler (tabular output
+  // and scoped --netlist-dot) treats them uniformly. When both endpoints are
+  // given, path-finding takes over instead; an explicit --fan-out/--fan-in
+  // always wins.
+  if (fromPointName && !toPointName && !fanOutName) {
+    fanOutName = fromPointName;
+  } else if (toPointName && !fromPointName && !fanInName) {
+    fanInName = toPointName;
+  }
+
   // The filters narrow the rows of a listing query, so they are an error with
   // any other command. This follows the order the commands are dispatched in.
-  bool const loneEndpoint =
-      fromPointName.has_value() != toPointName.has_value();
   bool const listingQuery =
       !saveNetlistFile && (reportRegisters == true ||
                            (combLoops != true && !netlistDotFile &&
                             (findPattern || findRegexPattern || fanOutName ||
-                             fanInName || sensitivityName || loneEndpoint)));
+                             fanInName || sensitivityName)));
   if ((!scopeFilters.empty() || !nameFilters.empty()) && !listingQuery) {
     fmt::print(stderr,
                "error: --scope and --name apply only to --report-registers, "
@@ -730,19 +740,17 @@ auto main(int argc, char **argv) -> int {
       return 0;
     }
 
-    // A lone --from/--to endpoint means "the reachable cone", which is exactly
-    // the combinational fan-out/fan-in from that node. Alias it onto the
-    // corresponding cone selector so every downstream handler (tabular output
-    // and scoped --netlist-dot) treats them uniformly. When both endpoints are
-    // given, path-finding takes over instead; an explicit --fan-out/--fan-in
-    // always wins.
-    if (fromPointName && !toPointName && !fanOutName) {
-      fanOutName = fromPointName;
-    } else if (toPointName && !fromPointName && !fanInName) {
-      fanInName = toPointName;
-    }
-
     NetlistQuery const query(graph);
+
+    // The nodes named by @p name, failing if there are none.
+    auto requireNodes = [&](std::string const &name) {
+      auto nodes = query.resolve(NodeSpec::parse(name));
+      if (nodes.empty()) {
+        SLANG_THROW(
+            std::runtime_error(fmt::format("could not find node: {}", name)));
+      }
+      return nodes;
+    };
 
     if (reportRegisters) {
       emitNodeRows(query.registers(filters));
@@ -771,24 +779,10 @@ auto main(int argc, char **argv) -> int {
     // or path selector, render only that induced subgraph instead of the
     // whole netlist.
     if (netlistDotFile) {
-      auto requireNode = [&](std::string const &name) -> NetlistNode * {
-        auto *node = graph.lookup(name);
-        if (node == nullptr) {
-          SLANG_THROW(
-              std::runtime_error(fmt::format("could not find node: {}", name)));
-        }
-        return node;
-      };
-
       // Add the nodes named by @p name and the cone @p fan of each to scope.
       auto addCone = [&](std::unordered_set<NetlistNode const *> &scope,
                          std::string const &name, auto fan) {
-        auto nodes = query.resolve(NodeSpec::parse(name));
-        if (nodes.empty()) {
-          SLANG_THROW(
-              std::runtime_error(fmt::format("could not find node: {}", name)));
-        }
-        for (auto *node : nodes) {
+        for (auto *node : requireNodes(name)) {
           scope.insert(node);
           for (auto *n : (graph.*fan)(*node)) {
             scope.insert(n);
@@ -804,8 +798,8 @@ auto main(int argc, char **argv) -> int {
         } else if (fanInName) {
           addCone(scope, *fanInName, &NetlistGraph::getCombFanIn);
         } else {
-          auto *fromPoint = requireNode(*fromPointName);
-          auto *toPoint = requireNode(*toPointName);
+          auto *fromPoint = requireNodes(*fromPointName).front();
+          auto *toPoint = requireNodes(*toPointName).front();
           PathFinder pathFinder;
           auto path = pathFinder.find(*fromPoint, *toPoint);
           if (path.empty()) {

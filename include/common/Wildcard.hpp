@@ -160,20 +160,9 @@ inline auto wildcardMatch(const char *text, const char *pattern) -> bool {
 /// `top.cpu` and `top.cpu.alu.x`, but not `top.cpu2`, and `top.cpu*` also
 /// contains `top.cpu2.x`.
 inline auto pathInScope(std::string_view path, std::string_view scope) -> bool {
-  std::string const pattern(scope);
-  std::string prefix(path);
-  for (size_t end = 0; end != std::string::npos;) {
-    end = prefix.find('.', end + 1);
-    auto const cut = end == std::string::npos ? prefix.size() : end;
-    auto const saved = prefix[cut];
-    prefix[cut] = '\0';
-    auto const matched = wildcardMatch(prefix.c_str(), pattern.c_str());
-    prefix[cut] = saved;
-    if (matched) {
-      return true;
-    }
-  }
-  return false;
+  // A trailing `.**` matches the empty string or any `.`-led suffix.
+  std::string const pattern = std::string(scope) + ".**";
+  return wildcardMatch(std::string(path).c_str(), pattern.c_str());
 }
 
 } // namespace slang::netlist
