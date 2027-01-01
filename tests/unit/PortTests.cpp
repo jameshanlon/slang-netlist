@@ -64,6 +64,35 @@ endmodule
 )");
 }
 
+TEST_CASE("Sign-extended bitwise operand in a port connection", "[Ports]") {
+  // The mask clears the bits that n drives directly, leaving only its sign
+  // extension, which reads n[1]. Without it, both reads of n would merge into
+  // one edge, as the port is a single node.
+  auto const &tree = (R"(
+module sub(input logic signed [3:0] i, output logic signed [3:0] o);
+  assign o = i;
+endmodule
+
+module m(input logic signed [1:0] n, input logic signed [3:0] p,
+         output logic signed [3:0] y);
+  sub u(.i(n & p & 4'sb1100), .o(y));
+endmodule
+)");
+  const NetlistTest test(tree);
+  REQUIRE(test.pathExists("m.n", "m.y"));
+  REQUIRE(test.pathExists("m.p", "m.y"));
+  // The bits read by each edge out of a port of m.
+  auto bitsRead = [&](std::string const &name) {
+    std::vector<std::string> bits;
+    for (auto const &edge : test.graph.lookup(name)->getOutEdges()) {
+      bits.push_back(toString(edge->bounds));
+    }
+    return bits;
+  };
+  CHECK(bitsRead("m.n") == std::vector<std::string>{"[1]"});
+  CHECK(bitsRead("m.p") == std::vector<std::string>{"[3:2]"});
+}
+
 TEST_CASE("Registered output port", "[Ports]") {
   auto const &tree = (R"(
 module m(input logic clk, input logic rst, input logic foo, output logic foo_q);
