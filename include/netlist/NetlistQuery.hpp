@@ -26,10 +26,10 @@ struct NodeSpec {
 
 /// Filters restricting a listing query by hierarchical path.
 ///
-/// A path passes if it is in or below one of the scopes and matches one of
-/// the name globs. An empty list places no restriction.
+/// A path passes if it is in or below a path matching one of the scope globs,
+/// and matches one of the name globs. An empty list places no restriction.
 struct QueryFilters {
-  /// Literal hierarchical paths whose subtrees are kept.
+  /// Glob patterns, or literal paths, whose subtrees are kept.
   std::vector<std::string> scopes;
 
   /// Glob patterns, with the syntax of `wildcardMatch`.
@@ -76,7 +76,11 @@ struct DriverRow {
 
 /// Queries over a netlist that return structured rows.
 ///
-/// Single-node queries return nullopt if the named node does not exist.
+/// A single-node query names its node with an exact hierarchical path and an
+/// optional bit range. Several nodes can share a path, such as the slices of
+/// a split signal, or a register and the output port it drives, so the query
+/// combines the results over every node with that path whose bits overlap the
+/// range. It returns nullopt if there is no such node.
 class NetlistQuery {
 public:
   /// Query @p graph, which must outlive this object.
@@ -96,26 +100,27 @@ public:
                                QueryFilters const &filters = {}) const
       -> std::vector<NodeRow>;
 
-  /// Named nodes in the combinational fan-out of the node @p name.
-  [[nodiscard]] auto fanOut(std::string_view name,
+  /// The nodes a single-node query on @p spec starts from.
+  [[nodiscard]] auto resolve(NodeSpec const &spec) const
+      -> std::vector<NetlistNode *>;
+
+  /// Named nodes in the combinational fan-out of @p spec.
+  [[nodiscard]] auto fanOut(NodeSpec const &spec,
                             QueryFilters const &filters = {}) const
       -> std::optional<std::vector<NodeRow>>;
 
-  /// Named nodes in the combinational fan-in of the node @p name.
-  [[nodiscard]] auto fanIn(std::string_view name,
+  /// Named nodes in the combinational fan-in of @p spec.
+  [[nodiscard]] auto fanIn(NodeSpec const &spec,
                            QueryFilters const &filters = {}) const
       -> std::optional<std::vector<NodeRow>>;
 
-  /// Clocks and resets gating the nodes matching the glob @p name.
-  ///
-  /// One name can resolve to several nodes, such as a register and the
-  /// output port it drives, so their sensitivity is combined.
-  [[nodiscard]] auto sensitivity(std::string_view name,
+  /// Clocks and resets gating @p spec.
+  [[nodiscard]] auto sensitivity(NodeSpec const &spec,
                                  QueryFilters const &filters = {}) const
       -> std::optional<std::vector<SensitivityRow>>;
 
-  /// Constants driving the node @p name, if it is tied off.
-  [[nodiscard]] auto constantDrivers(std::string_view name) const
+  /// Constants driving @p spec, if every node it resolves to is tied off.
+  [[nodiscard]] auto constantDrivers(NodeSpec const &spec) const
       -> std::optional<std::vector<ConstantRow>>;
 
   /// Per-bit drivers of a signal, over its whole width unless @p spec gives

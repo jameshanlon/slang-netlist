@@ -304,12 +304,12 @@ auto main(int argc, char **argv) -> int {
   std::optional<std::string> fanOutName;
   driver.cmdLine.add("--fan-out", fanOutName,
                      "Report the combinational fan-out cone from a named node",
-                     "<name>");
+                     "<name[bit-range]>");
 
   std::optional<std::string> fanInName;
   driver.cmdLine.add("--fan-in", fanInName,
                      "Report the combinational fan-in cone to a named node",
-                     "<name>");
+                     "<name[bit-range]>");
 
   std::optional<std::string> sensitivityName;
   driver.cmdLine.add(
@@ -317,7 +317,7 @@ auto main(int argc, char **argv) -> int {
       "Report the clocks/resets gating a named node. For a register the "
       "node's own clocking edges are listed; otherwise the union over every "
       "register in its combinational fan-out.",
-      "<name>");
+      "<name[bit-range]>");
 
   std::optional<std::string> constantDriversName;
   driver.cmdLine.add(
@@ -326,7 +326,7 @@ auto main(int argc, char **argv) -> int {
       "combinational fan-in bottoms out only at literals (i.e. the node is "
       "tied off). Prints nothing driving it if any register or external "
       "input reaches the node.",
-      "<name>");
+      "<name[bit-range]>");
 
   std::optional<std::string> driversName;
   driver.cmdLine.add(
@@ -360,11 +360,12 @@ auto main(int argc, char **argv) -> int {
   driver.cmdLine.add(
       "--scope", scopeFilters,
       "Restrict the node-listing query commands (--report-registers, --find, "
-      "--find-regex, --fan-out, --fan-in, --sensitivity) to a hierarchical "
-      "subtree. A node passes if its path is the scope or a descendant of it "
-      "(so `top.cpu` matches `top.cpu.alu.x` but not `top.cpu2`). Literal "
-      "paths only; use --name for globs. May be repeated.",
-      "<path>");
+      "--find-regex, --fan-out, --fan-in, --sensitivity) to hierarchical "
+      "subtrees. A node passes if its path is, or is below, a path matching "
+      "the scope, which is a literal path or a glob with the syntax of "
+      "--find (so `top.cpu` matches `top.cpu.alu.x` but not `top.cpu2`, and "
+      "`top.cpu*` matches both). May be repeated.",
+      "<pattern>");
 
   std::vector<std::string> nameFilters;
   driver.cmdLine.add(
@@ -430,6 +431,23 @@ auto main(int argc, char **argv) -> int {
                  *format);
       return 1;
     }
+  }
+
+  // The filters narrow the rows of a listing query, so they are an error with
+  // any other command. This follows the order the commands are dispatched in.
+  bool const loneEndpoint =
+      fromPointName.has_value() != toPointName.has_value();
+  bool const listingQuery =
+      !saveNetlistFile && (reportRegisters == true ||
+                           (combLoops != true && !netlistDotFile &&
+                            (findPattern || findRegexPattern || fanOutName ||
+                             fanInName || sensitivityName || loneEndpoint)));
+  if ((!scopeFilters.empty() || !nameFilters.empty()) && !listingQuery) {
+    fmt::print(stderr,
+               "error: --scope and --name apply only to --report-registers, "
+               "--find, --find-regex, --fan-out, --fan-in and "
+               "--sensitivity\n");
+    return 1;
   }
 
   auto writeOutput = [&](std::string_view content) {
@@ -762,21 +780,29 @@ auto main(int argc, char **argv) -> int {
         return node;
       };
 
+      // Add the nodes named by @p name and the cone @p fan of each to scope.
+      auto addCone = [&](std::unordered_set<NetlistNode const *> &scope,
+                         std::string const &name, auto fan) {
+        auto nodes = query.resolve(NodeSpec::parse(name));
+        if (nodes.empty()) {
+          SLANG_THROW(
+              std::runtime_error(fmt::format("could not find node: {}", name)));
+        }
+        for (auto *node : nodes) {
+          scope.insert(node);
+          for (auto *n : (graph.*fan)(*node)) {
+            scope.insert(n);
+          }
+        }
+      };
+
       netlist::FormatBuffer buffer;
       if (fanOutName || fanInName || (fromPointName && toPointName)) {
         std::unordered_set<NetlistNode const *> scope;
         if (fanOutName) {
-          auto *node = requireNode(*fanOutName);
-          scope.insert(node);
-          for (auto *n : graph.getCombFanOut(*node)) {
-            scope.insert(n);
-          }
+          addCone(scope, *fanOutName, &NetlistGraph::getCombFanOut);
         } else if (fanInName) {
-          auto *node = requireNode(*fanInName);
-          scope.insert(node);
-          for (auto *n : graph.getCombFanIn(*node)) {
-            scope.insert(n);
-          }
+          addCone(scope, *fanInName, &NetlistGraph::getCombFanIn);
         } else {
           auto *fromPoint = requireNode(*fromPointName);
           auto *toPoint = requireNode(*toPointName);
@@ -810,22 +836,25 @@ auto main(int argc, char **argv) -> int {
 
     // Report combinational fan-out from a named node.
     if (fanOutName.has_value()) {
-      emitNodeRows(require(query.fanOut(*fanOutName, filters), *fanOutName));
+      emitNodeRows(require(query.fanOut(NodeSpec::parse(*fanOutName), filters),
+                           *fanOutName));
       printStats();
       return 0;
     }
 
     // Report combinational fan-in to a named node.
     if (fanInName.has_value()) {
-      emitNodeRows(require(query.fanIn(*fanInName, filters), *fanInName));
+      emitNodeRows(require(query.fanIn(NodeSpec::parse(*fanInName), filters),
+                           *fanInName));
       printStats();
       return 0;
     }
 
     // Report the clocks/resets gating a named node.
     if (sensitivityName.has_value()) {
-      auto rows = require(query.sensitivity(*sensitivityName, filters),
-                          *sensitivityName);
+      auto rows =
+          require(query.sensitivity(NodeSpec::parse(*sensitivityName), filters),
+                  *sensitivityName);
       auto table = Utilities::Table{};
       for (auto &row : rows) {
         table.push_back(Utilities::Row{std::move(row.name),
@@ -839,8 +868,9 @@ auto main(int argc, char **argv) -> int {
 
     // Report the constant values driving a named node.
     if (constantDriversName.has_value()) {
-      auto rows = require(query.constantDrivers(*constantDriversName),
-                          *constantDriversName);
+      auto rows =
+          require(query.constantDrivers(NodeSpec::parse(*constantDriversName)),
+                  *constantDriversName);
       auto table = Utilities::Table{};
       for (auto &row : rows) {
         table.push_back(

@@ -87,6 +87,16 @@ module top(input logic clk, input logic d,
 endmodule
 """
 
+# The concatenated actual splits the formal sub.p into one node per operand.
+SPLIT_SV = """\
+module sub(input logic [3:0] p, output logic [3:0] q);
+  assign q = p;
+endmodule
+module top(input logic [1:0] a, input logic [1:0] b, output logic [3:0] y);
+  sub s(.p({a, b}), .q(y));
+endmodule
+"""
+
 
 class DriverTests(unittest.TestCase):
     executable = ...
@@ -386,6 +396,45 @@ comb-loop.sv:10:10: note: assignment
             "--fan-out", "top.cpu.r", "--scope", "top.cpu", source=FILTER_SV
         )
         self.assertNotIn("top.cpu2", r.stdout)
+
+    def test_scope_glob(self):
+        # A glob scope keeps the subtree of every path it matches.
+        r = self.run_tool("--report-registers", "--scope", "top.cpu*", source=FILTER_SV)
+        self.assertIn("top.cpu.r", r.stdout)
+        self.assertIn("top.cpu2.r", r.stdout)
+        r = self.run_tool("--report-registers", "--scope", "*.cpu2", source=FILTER_SV)
+        self.assertIn("top.cpu2.r", r.stdout)
+        self.assertNotIn("top.cpu.r", r.stdout)
+
+    def test_filters_rejected_by_non_listing_queries(self):
+        # --scope and --name apply only to the queries that list nodes.
+        for args in (
+            ("--drivers", "top.q1"),
+            ("--constant-drivers", "top.q1"),
+            ("--from", "top.d", "--to", "top.q1"),
+            ("--comb-loops",),
+        ):
+            for flag in ("--scope", "--name"):
+                with self.subTest(args=args, flag=flag):
+                    r = self.run_tool(*args, flag, "top", source=FILTER_SV, check=False)
+                    self.assertNotEqual(r.returncode, 0)
+                    self.assertIn("apply only to", r.stderr)
+
+    def test_fan_in_combines_nodes_sharing_a_name(self):
+        # Every node named top.s.p contributes to the cone, and a range
+        # narrows it to the nodes it overlaps.
+        r = self.run_tool("--fan-in", "top.s.p", source=SPLIT_SV)
+        self.assertIn("top.a", r.stdout)
+        self.assertIn("top.b", r.stdout)
+        r = self.run_tool("--fan-in", "top.s.p[3:2]", source=SPLIT_SV)
+        self.assertIn("top.a", r.stdout)
+        self.assertNotIn("top.b", r.stdout)
+
+    def test_sensitivity_exact_name(self):
+        # --sensitivity looks up an exact path rather than a glob.
+        r = self.run_tool("--sensitivity", "m.*", source=SENS_SV, check=False)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("could not find node", r.stderr)
 
     def test_sensitivity(self):
         r = self.run_tool("--sensitivity", "m.q", source=SENS_SV)

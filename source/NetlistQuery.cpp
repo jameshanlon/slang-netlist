@@ -4,6 +4,7 @@
 #include "slang/util/String.h"
 
 #include <algorithm>
+#include <unordered_set>
 
 namespace slang::netlist {
 
@@ -36,6 +37,22 @@ auto nodeRows(NetlistGraph const &graph, auto &&nodes,
     }
   }
   return rows;
+}
+
+/// The union of the nodes @p query returns for each of @p nodes, in
+/// first-seen order.
+auto combine(std::vector<NetlistNode *> const &nodes, auto &&query)
+    -> std::vector<NetlistNode *> {
+  std::vector<NetlistNode *> result;
+  std::unordered_set<NetlistNode const *> seen;
+  for (auto *node : nodes) {
+    for (auto *value : query(*node)) {
+      if (seen.insert(value).second) {
+        result.push_back(value);
+      }
+    }
+  }
+  return result;
 }
 
 } // namespace
@@ -95,30 +112,44 @@ auto NetlistQuery::findRegex(std::string_view pattern,
   return nodeRows(graph, graph.findNodesRegex(pattern), filters);
 }
 
-auto NetlistQuery::fanOut(std::string_view name,
+auto NetlistQuery::resolve(NodeSpec const &spec) const
+    -> std::vector<NetlistNode *> {
+  return spec.range ? graph.lookup(spec.path, *spec.range)
+                    : graph.lookupAll(spec.path);
+}
+
+auto NetlistQuery::fanOut(NodeSpec const &spec,
                           QueryFilters const &filters) const
     -> std::optional<std::vector<NodeRow>> {
-  auto *node = graph.lookup(name);
-  if (node == nullptr) {
+  auto nodes = resolve(spec);
+  if (nodes.empty()) {
     return std::nullopt;
   }
-  return nodeRows(graph, graph.getCombFanOut(*node), filters);
+  return nodeRows(
+      graph,
+      combine(nodes,
+              [&](NetlistNode &node) { return graph.getCombFanOut(node); }),
+      filters);
 }
 
-auto NetlistQuery::fanIn(std::string_view name,
+auto NetlistQuery::fanIn(NodeSpec const &spec,
                          QueryFilters const &filters) const
     -> std::optional<std::vector<NodeRow>> {
-  auto *node = graph.lookup(name);
-  if (node == nullptr) {
+  auto nodes = resolve(spec);
+  if (nodes.empty()) {
     return std::nullopt;
   }
-  return nodeRows(graph, graph.getCombFanIn(*node), filters);
+  return nodeRows(
+      graph,
+      combine(nodes,
+              [&](NetlistNode &node) { return graph.getCombFanIn(node); }),
+      filters);
 }
 
-auto NetlistQuery::sensitivity(std::string_view name,
+auto NetlistQuery::sensitivity(NodeSpec const &spec,
                                QueryFilters const &filters) const
     -> std::optional<std::vector<SensitivityRow>> {
-  auto nodes = graph.findNodes(name);
+  auto nodes = resolve(spec);
   if (nodes.empty()) {
     return std::nullopt;
   }
@@ -142,14 +173,24 @@ auto NetlistQuery::sensitivity(std::string_view name,
   return rows;
 }
 
-auto NetlistQuery::constantDrivers(std::string_view name) const
+auto NetlistQuery::constantDrivers(NodeSpec const &spec) const
     -> std::optional<std::vector<ConstantRow>> {
-  auto *node = graph.lookup(name);
-  if (node == nullptr) {
+  auto nodes = resolve(spec);
+  if (nodes.empty()) {
     return std::nullopt;
   }
+  // A signal is tied off only if every node it resolves to is.
+  bool tied = true;
+  auto constants = combine(nodes, [&](NetlistNode &node) {
+    auto drivers = graph.getConstantDrivers(node);
+    tied = tied && !drivers.empty();
+    return drivers;
+  });
+  if (!tied) {
+    return std::vector<ConstantRow>{};
+  }
   std::vector<ConstantRow> rows;
-  for (auto const *constant : graph.getConstantDrivers(*node)) {
+  for (auto const *constant : constants) {
     rows.push_back({constant, constant->as<Constant>().value.toString(),
                     locationOf(graph, *constant)});
   }
@@ -158,7 +199,7 @@ auto NetlistQuery::constantDrivers(std::string_view name) const
 
 auto NetlistQuery::drivers(NodeSpec const &spec) const
     -> std::optional<std::vector<DriverRow>> {
-  if (graph.lookup(spec.path) == nullptr) {
+  if (resolve(spec).empty()) {
     return std::nullopt;
   }
   auto bitDrivers = spec.range ? graph.getBitDrivers(spec.path, *spec.range)

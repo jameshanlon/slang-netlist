@@ -119,6 +119,14 @@ combinational fan-out cone from the node (equivalent to @c --fan-out), and
 (equivalent to @c --fan-in). An explicit @c --fan-out / @c --fan-in takes
 precedence over the aliased endpoint.
 
+The single-node queries (@c --fan-out, @c --fan-in, @c --sensitivity,
+@c --constant-drivers and @c --drivers) take an exact hierarchical path, not a
+glob, with an optional bit-range suffix such as @c m.sig[3:0] or @c m.sig[2].
+Several nodes can share a path, such as the slices of a signal split at the
+bit boundaries of a port connection, or a register and the output port it
+drives. A query combines its results over every node with the path whose bits
+overlap the range, and fails if there is none.
+
 @c --fan-out @c \<name\>: report the combinational fan-out cone from a named
 node (all nodes reachable via combinational edges, stopping at registers).
 
@@ -136,7 +144,7 @@ inputs, they are reached by path queries such as @c --from and @c --to.
 @c --constant-drivers @c \<name\>: report the constant values driving a
 named node when its combinational fan-in bottoms out only at literals
 (i.e. the node is tied off). Prints nothing if any register or external
-input reaches the node. Each entry shows the constant value and source
+input reaches the node, or any of the nodes the name resolves to. Each entry shows the constant value and source
 location.
 
 @c --drivers @c \<name[bit-range]\>: report, per bit, which node drives a
@@ -155,16 +163,18 @@ See @ref glob-syntax for the full pattern syntax.
 
 The node-listing query commands (@c --report-registers, @c --find,
 @c --find-regex, @c --fan-out, @c --fan-in, and @c --sensitivity) accept
-@c --scope @c \<path\> and @c --name @c \<pattern\> to constrain their output.
-@c --scope keeps only nodes within a hierarchical subtree: a node passes if its
-path is the scope or a descendant of it, so @c top.cpu matches @c top.cpu.alu.x
-but not @c top.cpu2. @c --name keeps only nodes whose hierarchical path matches
-a glob pattern (see @ref glob-syntax). Both options may be repeated; a node
-passes if it lies in one of the scopes @b and matches one of the names. Scopes
-are literal paths. Use @c --name for glob matching across a subtree.
+@c --scope @c \<pattern\> and @c --name @c \<pattern\> to constrain their
+output; the other commands reject them. @c --scope keeps only nodes within
+hierarchical subtrees: a node passes if its path is, or is a descendant of, a
+path matching the scope. The scope is a literal path or a glob (see
+@ref glob-syntax), so @c top.cpu matches @c top.cpu.alu.x but not
+@c top.cpu2, and @c top.cpu* matches both. @c --name keeps only nodes whose
+hierarchical path matches a glob pattern. Both options may be repeated; a node
+passes if it lies in one of the scopes @b and matches one of the names.
 
 @code{.ansi}
 slang-netlist design.sv --report-registers --scope top.cpu --name "**.q_reg"
+slang-netlist design.sv --report-registers --scope "top.core*"
 @endcode
 
 @par Output format
@@ -396,8 +406,9 @@ C++-only and not currently exposed through the Python bindings.
 
 @c NetlistQuery runs the same queries as the @c slang-netlist command line
 and returns rows rather than nodes. Listing queries take optional
-@c QueryFilters, equivalent to @c --scope and @c --name, and single-node
-queries return @c None if the node does not exist.
+@c QueryFilters, equivalent to @c --scope and @c --name. Single-node
+queries take a @c name[range] string, as on the command line, or a
+@c NodeSpec, and return @c None if no node has that path and range.
 
 @code{.py}
 query = pyslang_netlist.NetlistQuery(graph)
@@ -411,6 +422,7 @@ for row in query.registers(filters=filters):
 rows = query.find("m.*")
 rows = query.find_regex(r"m\.[ab]")
 rows = query.fan_out("m.a")
+rows = query.fan_in("m.y[3:0]")
 rows = query.fan_in("m.b", filters=pyslang_netlist.QueryFilters(names=["m.*"]))
 
 # Clocks and resets gating every node of a name.
@@ -421,7 +433,7 @@ for row in query.sensitivity("m.q"):
 rows = query.constant_drivers("m.t")
 
 # Per-bit drivers of a range of a signal.
-for row in query.drivers(pyslang_netlist.NodeSpec.parse("m.y[7:4]")):
+for row in query.drivers("m.y[7:4]"):
     print(row.bounds, row.description, row.location)
 @endcode
 

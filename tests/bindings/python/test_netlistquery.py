@@ -123,6 +123,17 @@ class TestNetlistQuery(unittest.TestCase):
             "top.u0.q",
         )
 
+    def test_single_node_range(self):
+        # A `name[range]` string and a NodeSpec name the same nodes.
+        rows = self.query.fan_in("top.y[7:4]")
+        self.assertIn("top.a", [r.name for r in rows])
+        spec = pyslang_netlist.NodeSpec.parse("top.y[7:4]")
+        self.assertEqual(node_rows(self.query.fan_in(spec)), node_rows(rows))
+        self.assertMatchesCli(node_rows(rows), "--fan-in", "top.y[7:4]")
+
+    def test_sensitivity_exact_name(self):
+        self.assertIsNone(self.query.sensitivity("top.u*.q"))
+
     def test_constant_drivers(self):
         rows = self.query.constant_drivers("top.t")
         self.assertEqual(len(rows), 1)
@@ -177,6 +188,14 @@ class TestNetlistQuery(unittest.TestCase):
         filters = pyslang_netlist.QueryFilters(scopes=["top.u0"])
         self.assertTrue(filters.matches("top.u0.q"))
         self.assertFalse(filters.matches("top.u1.q"))
+
+    def test_registers_glob_scope(self):
+        filters = pyslang_netlist.QueryFilters(scopes=["*.u1"])
+        self.assertTrue(filters.matches("top.u1.q"))
+        self.assertFalse(filters.matches("top.u0.q"))
+        rows = self.query.registers(filters=filters)
+        self.assertEqual([r.name for r in rows], ["top.u1.q"])
+        self.assertMatchesCli(node_rows(rows), "--report-registers", "--scope", "*.u1")
 
     def test_describe_operation(self):
         test = test_netlistgraph.NetlistGraphTest(

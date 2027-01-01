@@ -69,6 +69,10 @@ public:
   [[nodiscard]] auto lookup(std::string_view name, DriverBitRange bounds) const
       -> std::vector<NetlistNode *>;
 
+  /// Return every node whose hierarchical path is @p name.
+  [[nodiscard]] auto lookupAll(std::string_view name) const
+      -> std::vector<NetlistNode *>;
+
   /// Return the set of driver nodes for the symbol with the given hierarchical
   /// @p name over the bit range @p bounds.
   ///

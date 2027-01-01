@@ -13,12 +13,29 @@ Library features:
   find, fan-in and fan-out, sensitivity, constant and per-bit drivers) and
   returns structured rows, so they can be used without the CLI.
   `QueryFilters` applies the `--scope` and `--name` filters and `NodeSpec`
-  parses `name[hi:lo]`.
+  parses `name[hi:lo]`. A single-node query takes a `NodeSpec` and combines
+  its results over every node with that exact path whose bits overlap the
+  range.
+* Add `NetlistGraph::lookupAll`, returning every node with a given path.
 
 Python bindings:
 * Expose `NetlistQuery`, `QueryFilters`, `NodeSpec`, the query row types,
   `describe_node` and `describe_operation`, so the `slang-netlist` queries
-  can be run from Python.
+  can be run from Python. A single-node query takes a `name[hi:lo]` string
+  or a `NodeSpec`.
+
+Driver changes:
+* `--scope` in `slang-netlist` accepts a glob as well as a literal path, as
+  it does in `slang-report`, and keeps everything in or below a matching
+  scope.
+* `--fan-out`, `--fan-in`, `--sensitivity` and `--constant-drivers` take an
+  exact path with an optional bit range, like `--drivers`, and combine their
+  results over every node with that path. `--sensitivity` no longer treats
+  its argument as a glob. `--fan-out` and `--fan-in` previously followed only
+  one of the nodes sharing a path, so the cone from a signal split at port
+  connection boundaries was incomplete.
+* `--scope` and `--name` are rejected by commands that do not list nodes,
+  rather than silently ignored.
 
 Library changes:
 * Keep a control dependency and a data dependency between the same pair of

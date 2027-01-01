@@ -49,6 +49,10 @@ TEST_CASE("Query filters", "[Query]") {
   CHECK(scoped.matches("top.cpu.alu.x"));
   CHECK_FALSE(scoped.matches("top.cpu2.x"));
 
+  QueryFilters globbed{.scopes = {"top.cpu*"}};
+  CHECK(globbed.matches("top.cpu2.x"));
+  CHECK_FALSE(globbed.matches("top.mem.x"));
+
   QueryFilters named{.names = {"**.x"}};
   CHECK(named.matches("top.cpu.x"));
   CHECK_FALSE(named.matches("top.cpu.y"));
@@ -99,20 +103,20 @@ TEST_CASE("Query combinational fan-out and fan-in", "[Query]") {
   const NetlistTest test(tree);
   NetlistQuery const query(test.graph);
 
-  auto fanOut = query.fanOut("m.a");
+  auto fanOut = query.fanOut(NodeSpec::parse("m.a"));
   REQUIRE(fanOut);
   CHECK(rowNames(*fanOut) == std::set<std::string>{"m.a", "m.x", "m.y"});
 
-  auto filtered = query.fanOut("m.a", {.names = {"m.x"}});
+  auto filtered = query.fanOut(NodeSpec::parse("m.a"), {.names = {"m.x"}});
   REQUIRE(filtered);
   CHECK(rowNames(*filtered) == std::set<std::string>{"m.x"});
 
-  auto fanIn = query.fanIn("m.x");
+  auto fanIn = query.fanIn(NodeSpec::parse("m.x"));
   REQUIRE(fanIn);
   CHECK(rowNames(*fanIn) == std::set<std::string>{"m.a", "m.b", "m.x"});
 
-  CHECK_FALSE(query.fanOut("m.missing"));
-  CHECK_FALSE(query.fanIn("m.missing"));
+  CHECK_FALSE(query.fanOut(NodeSpec::parse("m.missing")));
+  CHECK_FALSE(query.fanIn(NodeSpec::parse("m.missing")));
 }
 
 TEST_CASE("Query sensitivity combines nodes sharing a name", "[Query]") {
@@ -126,7 +130,7 @@ TEST_CASE("Query sensitivity combines nodes sharing a name", "[Query]") {
   const NetlistTest test(tree);
   NetlistQuery const query(test.graph);
 
-  auto rows = query.sensitivity("m.q");
+  auto rows = query.sensitivity(NodeSpec::parse("m.q"));
   REQUIRE(rows);
   std::set<std::pair<std::string, ast::EdgeKind>> sources;
   for (auto const &row : *rows) {
@@ -136,12 +140,56 @@ TEST_CASE("Query sensitivity combines nodes sharing a name", "[Query]") {
         std::set<std::pair<std::string, ast::EdgeKind>>{
         {"m.clk", ast::EdgeKind::PosEdge}, {"m.rst", ast::EdgeKind::NegEdge}});
 
-  auto filtered = query.sensitivity("m.q", {.names = {"m.clk"}});
+  auto filtered =
+      query.sensitivity(NodeSpec::parse("m.q"), {.names = {"m.clk"}});
   REQUIRE(filtered);
   REQUIRE(filtered->size() == 1);
   CHECK(filtered->front().name == "m.clk");
 
-  CHECK_FALSE(query.sensitivity("m.missing"));
+  CHECK_FALSE(query.sensitivity(NodeSpec::parse("m.missing")));
+}
+
+TEST_CASE("Single-node queries combine nodes sharing a path", "[Query]") {
+  // The concatenated actual splits the formal into one node per operand.
+  auto const &tree = R"(
+  module sub(input logic [3:0] p, output logic [3:0] q);
+    assign q = p;
+  endmodule
+  module top(input logic [1:0] a, input logic [1:0] b, output logic [3:0] y);
+    sub s(.p({a, b}), .q(y));
+  endmodule
+  )";
+  const NetlistTest test(tree);
+  NetlistQuery const query(test.graph);
+
+  auto whole = query.fanIn(NodeSpec::parse("top.s.p"));
+  REQUIRE(whole);
+  CHECK(rowNames(*whole) == std::set<std::string>{"top.s.p", "top.a", "top.b"});
+
+  auto upper = query.fanIn(NodeSpec::parse("top.s.p[3:2]"));
+  REQUIRE(upper);
+  CHECK(rowNames(*upper) == std::set<std::string>{"top.s.p", "top.a"});
+
+  auto fanOut = query.fanOut(NodeSpec::parse("top.s.p[1:0]"));
+  REQUIRE(fanOut);
+  CHECK(rowNames(*fanOut) ==
+        std::set<std::string>{"top.s.p", "top.s.q", "top.y"});
+
+  CHECK_FALSE(query.fanIn(NodeSpec::parse("top.s.p[9:8]")));
+}
+
+TEST_CASE("Single-node queries take an exact path", "[Query]") {
+  auto const &tree = R"(
+  module m(input logic clk, input logic d, output logic q);
+    always_ff @(posedge clk) q <= d;
+  endmodule
+  )";
+  const NetlistTest test(tree);
+  NetlistQuery const query(test.graph);
+
+  CHECK(query.sensitivity(NodeSpec::parse("m.q")));
+  CHECK_FALSE(query.sensitivity(NodeSpec::parse("m.*")));
+  CHECK_FALSE(query.fanIn(NodeSpec::parse("m.?")));
 }
 
 TEST_CASE("Query constant drivers", "[Query]") {
@@ -154,17 +202,39 @@ TEST_CASE("Query constant drivers", "[Query]") {
   const NetlistTest test(tree);
   NetlistQuery const query(test.graph);
 
-  auto tied = query.constantDrivers("m.tied");
+  auto tied = query.constantDrivers(NodeSpec::parse("m.tied"));
   REQUIRE(tied);
   REQUIRE(tied->size() == 1);
   CHECK(tied->front().node->kind == NodeKind::Constant);
   CHECK(tied->front().value == "4'b1010");
 
-  auto live = query.constantDrivers("m.live");
+  auto live = query.constantDrivers(NodeSpec::parse("m.live"));
   REQUIRE(live);
   CHECK(live->empty());
 
-  CHECK_FALSE(query.constantDrivers("m.missing"));
+  CHECK_FALSE(query.constantDrivers(NodeSpec::parse("m.missing")));
+}
+
+TEST_CASE("Query constant drivers of a partly tied signal", "[Query]") {
+  auto const &tree = R"(
+  module sub(input logic [3:0] p, output logic [3:0] q);
+    assign q = p;
+  endmodule
+  module top(input logic [1:0] a, output logic [3:0] y);
+    sub s(.p({a, 2'b01}), .q(y));
+  endmodule
+  )";
+  const NetlistTest test(tree);
+  NetlistQuery const query(test.graph);
+
+  auto whole = query.constantDrivers(NodeSpec::parse("top.s.p"));
+  REQUIRE(whole);
+  CHECK(whole->empty());
+
+  auto lower = query.constantDrivers(NodeSpec::parse("top.s.p[1:0]"));
+  REQUIRE(lower);
+  REQUIRE(lower->size() == 1);
+  CHECK(lower->front().value == "2'b1");
 }
 
 TEST_CASE("Query per-bit drivers", "[Query]") {

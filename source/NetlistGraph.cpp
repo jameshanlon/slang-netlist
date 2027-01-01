@@ -146,6 +146,13 @@ auto NetlistGraph::lookup(std::string_view name) const -> NetlistNode * {
   return it->second.front();
 }
 
+auto NetlistGraph::lookupAll(std::string_view name) const
+    -> std::vector<NetlistNode *> {
+  buildIndex();
+  auto it = nodeIndex.find(std::string(name));
+  return it == nodeIndex.end() ? std::vector<NetlistNode *>{} : it->second;
+}
+
 auto NetlistGraph::lookup(std::string_view name, DriverBitRange bounds) const
     -> std::vector<NetlistNode *> {
   buildIndex();
