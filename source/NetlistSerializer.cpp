@@ -258,11 +258,12 @@ auto NetlistSerializer::serialize(NetlistGraph const &graph) -> std::string {
       json edgeJson;
       edgeJson["source"] = edge.getSourceNode().ID;
       edgeJson["target"] = edge.getTargetNode().ID;
-      edgeJson["edgeKind"] = edgeKindToString(edge.edgeKind);
-      edgeJson["symbol"] =
-          edge.symbol != nullptr ? symbolToJson(*edge.symbol) : json::object();
-      edgeJson["bounds"] = {edge.bounds.lower(), edge.bounds.upper()};
-      edgeJson["disabled"] = edge.disabled;
+      edgeJson["edgeKind"] = edgeKindToString(edge.getEdgeKind());
+      edgeJson["symbol"] = edge.getSymbol() != nullptr
+                               ? symbolToJson(*edge.getSymbol())
+                               : json::object();
+      edgeJson["bounds"] = {edge.getBounds().lower(), edge.getBounds().upper()};
+      edgeJson["disabled"] = edge.isDisabled();
       edgesJson.push_back(std::move(edgeJson));
     }
   }
@@ -415,20 +416,17 @@ void NetlistSerializer::deserialize(std::string_view jsonStr,
     // Replay the saved edge set verbatim: the JSON already records the
     // outcome of the builder's edge-merging policy, so parallel edges must
     // not be collapsed back together here.
-    auto &edge = sourceIt->second->addEdge(*targetIt->second);
-    edge.edgeKind =
-        edgeKindFromString(edgeJson.at("edgeKind").get<std::string>());
     auto const &symJson = edgeJson.at("symbol");
-    if (symJson.contains("name")) {
-      auto sym = symbolFromJson(symJson);
-      edge.symbol = graph.symbolTable.intern(sym);
-    } else {
-      edge.symbol = nullptr;
-    }
+    auto const *symbol = symJson.contains("name")
+                             ? graph.symbolTable.intern(symbolFromJson(symJson))
+                             : nullptr;
     auto boundsArr = edgeJson.at("bounds");
-    edge.bounds = DriverBitRange{boundsArr[0].get<int32_t>(),
-                                 boundsArr[1].get<int32_t>()};
-    edge.disabled = edgeJson.at("disabled").get<bool>();
+    graph.replayEdge(
+        *sourceIt->second, *targetIt->second, symbol,
+        DriverBitRange{boundsArr[0].get<int32_t>(),
+                       boundsArr[1].get<int32_t>()},
+        edgeKindFromString(edgeJson.at("edgeKind").get<std::string>()),
+        edgeJson.at("disabled").get<bool>());
   }
 }
 

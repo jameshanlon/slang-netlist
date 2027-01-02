@@ -104,8 +104,8 @@ struct BarrierTest {
         result.emplace_back(
             std::string(*edge->getSourceNode().getHierarchicalPath()),
             std::string(*edge->getTargetNode().getHierarchicalPath()),
-            edge->hasSymbol() ? edge->symbol->hierarchicalPath : "",
-            edge->edgeKind, edge->bounds.toPair());
+            edge->hasSymbol() ? edge->getSymbol()->hierarchicalPath : "",
+            edge->getEdgeKind(), edge->getBounds().toPair());
       }
     }
     std::ranges::sort(result);

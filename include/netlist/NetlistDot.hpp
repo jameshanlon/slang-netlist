@@ -118,17 +118,17 @@ private:
         continue;
       }
       for (auto const &edge : node->getOutEdges()) {
-        if (edge->disabled) {
+        if (edge->isDisabled()) {
           continue;
         }
         if (!included(edge->getTargetNode())) {
           continue;
         }
-        if (edge->symbol != nullptr && !edge->symbol->empty()) {
+        if (edge->getSymbol() != nullptr && !edge->getSymbol()->empty()) {
           buffer.format("  N{} -> N{} [label=\"{}{}\"]\n", node->ID,
                         edge->getTargetNode().ID,
-                        escapeLabel(edge->symbol->name),
-                        toString(edge->bounds));
+                        escapeLabel(edge->getSymbol()->name),
+                        toString(edge->getBounds()));
         } else {
           buffer.format("  N{} -> N{}\n", node->ID, edge->getTargetNode().ID);
         }

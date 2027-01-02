@@ -202,6 +202,13 @@ public:
                      ast::EdgeKind edgeKind = ast::EdgeKind::None)
       -> NetlistEdge &;
 
+  /// Add an edge from @p source to @p target exactly as given, alongside
+  /// any edges already between them, so that a saved edge set is restored
+  /// as it was rather than merged.
+  auto replayEdge(NetlistNode &source, NetlistNode &target,
+                  SymbolReference const *symbol, DriverBitRange bounds,
+                  ast::EdgeKind edgeKind, bool disabled) -> NetlistEdge &;
+
   /// Collapse parallel edges that carry abutting or overlapping ranges of
   /// the same symbol into one edge spanning the union of their ranges.
   ///
@@ -242,6 +249,10 @@ public:
       -> BlackBoxCoverage;
 
 private:
+  // Edges are added only through addDependency and replayEdge.
+  using DirectedGraph::addEdge;
+  using DirectedGraph::getOrAddEdge;
+
   BuildProfile buildProfile;
   std::vector<std::string> blackBoxPaths;
   mutable bool indexBuilt = false;

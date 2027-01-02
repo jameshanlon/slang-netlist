@@ -267,8 +267,8 @@ endmodule
   bool foundReadEdge = false;
   for (auto const &edge : stateNode->getOutEdges()) {
     if (edge->hasSymbol()) {
-      CHECK(edge->symbol->name == "data");
-      CHECK(edge->bounds.toPair() == DriverBitRange{4, 7}.toPair());
+      CHECK(edge->getSymbol()->name == "data");
+      CHECK(edge->getBounds().toPair() == DriverBitRange{4, 7}.toPair());
       foundReadEdge = true;
     }
   }
@@ -295,5 +295,5 @@ endmodule
   auto const *a = test.graph.lookup("m.u.a");
   REQUIRE(a != nullptr);
   REQUIRE(a->outDegree() == 1);
-  CHECK((*a->getOutEdges().begin())->bounds.toPair() == std::pair{0, 1});
+  CHECK((*a->getOutEdges().begin())->getBounds().toPair() == std::pair{0, 1});
 }

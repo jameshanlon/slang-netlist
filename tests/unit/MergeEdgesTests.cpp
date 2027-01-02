@@ -14,7 +14,7 @@ namespace {
 using Range = std::pair<int32_t, int32_t>;
 
 /// A graph holding two variables and one interned symbol, with edges added
-/// directly rather than through the builder so that the order in which
+/// verbatim rather than through the builder so that the order in which
 /// ranges arrive can be controlled exactly.
 struct MergeTest {
   NetlistGraph graph;
@@ -37,13 +37,16 @@ struct MergeTest {
   void addAnnotatedEdge(NetlistNode &source, NetlistNode &target,
                         SymbolReference const *edgeSymbol, Range range,
                         ast::EdgeKind edgeKind = ast::EdgeKind::None) {
-    auto &edge = graph.addEdge(source, target);
-    edge.symbol = edgeSymbol;
-    edge.bounds = DriverBitRange{range.first, range.second};
-    edge.edgeKind = edgeKind;
+    graph.replayEdge(source, target, edgeSymbol,
+                     DriverBitRange{range.first, range.second}, edgeKind,
+                     false);
   }
 
   void addAnnotatedEdge(Range range) { addAnnotatedEdge(a, b, symbol, range); }
+
+  void addUnannotatedEdge() {
+    graph.replayEdge(a, b, nullptr, {}, ast::EdgeKind::None, false);
+  }
 
   /// Ranges carried by the annotated outgoing edges of @p node, in ascending
   /// order.
@@ -51,7 +54,7 @@ struct MergeTest {
     std::vector<Range> result;
     for (auto const &edge : node.getOutEdges()) {
       if (edge->hasSymbol()) {
-        result.push_back(edge->bounds.toPair());
+        result.push_back(edge->getBounds().toPair());
       }
     }
     std::ranges::sort(result);
@@ -119,7 +122,7 @@ TEST_CASE("Merge edges: edges differing in more than range are kept apart",
 
 TEST_CASE("Merge edges: an unannotated edge is left alone", "[MergeEdges]") {
   MergeTest test;
-  test.graph.addEdge(test.a, test.b);
+  test.addUnannotatedEdge();
   test.addAnnotatedEdge({0, 3});
   test.addAnnotatedEdge({4, 7});
 
@@ -146,8 +149,8 @@ TEST_CASE("Merge edges: distinct targets are kept apart", "[MergeEdges]") {
 
 TEST_CASE("Merge edges: duplicate unannotated edges collapse", "[MergeEdges]") {
   MergeTest test;
-  test.graph.addEdge(test.a, test.b);
-  test.graph.addEdge(test.a, test.b);
+  test.addUnannotatedEdge();
+  test.addUnannotatedEdge();
 
   test.graph.mergeParallelEdges();
 
@@ -221,8 +224,10 @@ TEST_CASE("Add dependency: the edge set does not depend on insertion order",
     for (auto const &edge : node.getOutEdges()) {
       result.emplace_back(
           edge->hasSymbol(),
-          edge->hasSymbol() ? edge->symbol->hierarchicalPath : std::string{},
-          edge->edgeKind, edge->hasSymbol() ? edge->bounds.toPair() : Range{});
+          edge->hasSymbol() ? edge->getSymbol()->hierarchicalPath
+                            : std::string{},
+          edge->getEdgeKind(),
+          edge->hasSymbol() ? edge->getBounds().toPair() : Range{});
     }
     std::ranges::sort(result);
     return result;

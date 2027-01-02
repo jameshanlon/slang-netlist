@@ -21,20 +21,35 @@ class NetlistNode;
 /// hierarchical symbol share a single backing record.
 class NetlistEdge : public DirectedEdge<NetlistNode, NetlistEdge> {
 public:
-  ast::EdgeKind edgeKind{ast::EdgeKind::None};
-  SymbolReference const *symbol{nullptr};
-  DriverBitRange bounds;
-  bool disabled{false};
-
   NetlistEdge(NetlistNode &sourceNode, NetlistNode &targetNode)
       : DirectedEdge(sourceNode, targetNode) {}
 
-  auto setEdgeKind(ast::EdgeKind kind) { this->edgeKind = kind; }
+  /// The clock edge this dependency is sensitive to, if any.
+  auto getEdgeKind() const -> ast::EdgeKind { return edgeKind; }
+
+  /// The driven symbol, or nullptr for a control dependency.
+  auto getSymbol() const -> SymbolReference const * { return symbol; }
+
+  /// The bit range of the driven symbol. Meaningful only when the edge
+  /// carries a symbol.
+  auto getBounds() const -> DriverBitRange { return bounds; }
 
   /// True if this edge carries a symbol annotation.
   auto hasSymbol() const -> bool { return symbol != nullptr; }
 
+  /// True if this edge has been excluded from traversals.
+  auto isDisabled() const -> bool { return disabled; }
+
+  /// Exclude this edge from traversals.
   void disable() { disabled = true; }
+
+private:
+  friend class NetlistGraph;
+
+  ast::EdgeKind edgeKind{ast::EdgeKind::None};
+  SymbolReference const *symbol{nullptr};
+  DriverBitRange bounds;
+  bool disabled{false};
 };
 
 } // namespace slang::netlist

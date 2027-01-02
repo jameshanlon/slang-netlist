@@ -190,6 +190,11 @@ be absorbed into a data relation, or the reverse, whatever order they arrive
 in. Phase 5 below then collapses the ranges that arrived out of order, and any
 duplicate unannotated edges.
 
+An edge's attributes can only be set by @c NetlistGraph, so these overloads are
+the only way to add an edge during construction. Loading a serialized graph
+uses @c NetlistGraph::replayEdge instead, which restores each saved edge as it
+was, since the saved edge set has already been merged.
+
 @subsection arch-construction Graph construction
 
 @c NetlistBuilder is the main AST visitor (@c slang::ast::ASTVisitor).

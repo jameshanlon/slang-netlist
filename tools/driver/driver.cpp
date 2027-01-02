@@ -90,10 +90,11 @@ void reportNodeDiag(NetlistDiagnostics &diagnostics, NetlistNode const &node) {
 }
 
 void reportEdgeDiag(NetlistDiagnostics &diagnostics, NetlistEdge &edge) {
-  if (edge.symbol != nullptr && !edge.symbol->empty()) {
-    Diagnostic diagnostic(diag::Value, edge.symbol->location.sourceLocation);
-    diagnostic << fmt::format("{}{}", edge.symbol->hierarchicalPath,
-                              toString(edge.bounds));
+  if (edge.getSymbol() != nullptr && !edge.getSymbol()->empty()) {
+    Diagnostic diagnostic(diag::Value,
+                          edge.getSymbol()->location.sourceLocation);
+    diagnostic << fmt::format("{}{}", edge.getSymbol()->hierarchicalPath,
+                              toString(edge.getBounds()));
     diagnostics.issue(diagnostic);
   }
 }
@@ -146,10 +147,11 @@ void reportNodeText(netlist::FormatBuffer &buffer, FileTable const &fileTable,
 
 void reportEdgeText(netlist::FormatBuffer &buffer, FileTable const &fileTable,
                     NetlistEdge &edge) {
-  if (edge.symbol != nullptr && !edge.symbol->empty()) {
+  if (edge.getSymbol() != nullptr && !edge.getSymbol()->empty()) {
     buffer.format("{}: note: value {}{}\n",
-                  edge.symbol->location.toString(fileTable),
-                  edge.symbol->hierarchicalPath, toString(edge.bounds));
+                  edge.getSymbol()->location.toString(fileTable),
+                  edge.getSymbol()->hierarchicalPath,
+                  toString(edge.getBounds()));
   }
 }
 

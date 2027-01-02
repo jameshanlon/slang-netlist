@@ -92,10 +92,10 @@ endmodule
   bool foundEdge = false;
   for (auto const &nodePtr : test.graph) {
     for (auto const &edgePtr : nodePtr->getOutEdges()) {
-      if (edgePtr->symbol == nullptr || edgePtr->symbol->empty()) {
+      if (edgePtr->getSymbol() == nullptr || edgePtr->getSymbol()->empty()) {
         continue;
       }
-      auto const &origSym = *edgePtr->symbol;
+      auto const &origSym = *edgePtr->getSymbol();
 
       // Find the corresponding edge in the loaded graph.
       auto *srcNode = loaded->lookup(origSym.hierarchicalPath);
@@ -103,12 +103,14 @@ endmodule
         continue;
       }
       for (auto const &loadedEdge : srcNode->getOutEdges()) {
-        if (loadedEdge->symbol != nullptr &&
-            loadedEdge->symbol->name == origSym.name) {
-          CHECK(loadedEdge->symbol->location.fileIndex ==
+        if (loadedEdge->getSymbol() != nullptr &&
+            loadedEdge->getSymbol()->name == origSym.name) {
+          CHECK(loadedEdge->getSymbol()->location.fileIndex ==
                 origSym.location.fileIndex);
-          CHECK(loadedEdge->symbol->location.line == origSym.location.line);
-          CHECK(loadedEdge->symbol->location.column == origSym.location.column);
+          CHECK(loadedEdge->getSymbol()->location.line ==
+                origSym.location.line);
+          CHECK(loadedEdge->getSymbol()->location.column ==
+                origSym.location.column);
           foundEdge = true;
         }
       }
@@ -172,7 +174,7 @@ endmodule
     std::vector<ast::EdgeKind> kinds;
     for (auto const &node : g) {
       for (auto const &edge : node->getOutEdges()) {
-        kinds.push_back(edge->edgeKind);
+        kinds.push_back(edge->getEdgeKind());
       }
     }
     return kinds;
@@ -338,7 +340,7 @@ endmodule
     size_t count = 0;
     for (auto const &node : g) {
       for (auto const &edge : node->getOutEdges()) {
-        if (edge->disabled)
+        if (edge->isDisabled())
           count++;
       }
     }
@@ -361,7 +363,7 @@ endmodule
   bool hasNegEdge = false;
   for (auto const &node : test.graph) {
     for (auto const &edge : node->getOutEdges()) {
-      if (edge->edgeKind == ast::EdgeKind::NegEdge)
+      if (edge->getEdgeKind() == ast::EdgeKind::NegEdge)
         hasNegEdge = true;
     }
   }
@@ -371,7 +373,7 @@ endmodule
   bool loadedHasNegEdge = false;
   for (auto const &node : *loaded) {
     for (auto const &edge : node->getOutEdges()) {
-      if (edge->edgeKind == ast::EdgeKind::NegEdge)
+      if (edge->getEdgeKind() == ast::EdgeKind::NegEdge)
         loadedHasNegEdge = true;
     }
   }
@@ -559,7 +561,7 @@ endmodule
     std::vector<ast::EdgeKind> kinds;
     for (auto const &node : g) {
       for (auto const &edge : node->getOutEdges()) {
-        kinds.push_back(edge->edgeKind);
+        kinds.push_back(edge->getEdgeKind());
       }
     }
     std::sort(kinds.begin(), kinds.end());
@@ -661,10 +663,11 @@ endmodule
     for (auto const &node : g) {
       for (auto const &edge : node->getOutEdges()) {
         edges.emplace(source, index.at(&edge->getTargetNode()),
-                      edge->bounds.toPair(), edge->edgeKind,
-                      edge->symbol != nullptr ? edge->symbol->hierarchicalPath
-                                              : std::string{},
-                      edge->disabled);
+                      edge->getBounds().toPair(), edge->getEdgeKind(),
+                      edge->getSymbol() != nullptr
+                          ? edge->getSymbol()->hierarchicalPath
+                          : std::string{},
+                      edge->isDisabled());
       }
       ++source;
     }
