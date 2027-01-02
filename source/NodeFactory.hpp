@@ -56,8 +56,9 @@ public:
   auto createOperation(OperationKind op, uint64_t width, bool isSigned,
                        TextLocation location) -> NetlistNode &;
 
-  /// Create a conditional node for a branching statement.
-  auto createConditional(ast::Statement const &stmt) -> NetlistNode &;
+  /// Create a conditional node for a branching statement or for an operator
+  /// that evaluates an operand conditionally, located at @p range.
+  auto createConditional(SourceRange range) -> NetlistNode &;
 
   /// Create a case node.
   auto createCase(ast::CaseStatement const &stmt) -> NetlistNode &;

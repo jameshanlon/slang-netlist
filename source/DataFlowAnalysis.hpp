@@ -232,7 +232,14 @@ struct DataFlowAnalysis
 
   void handle(ast::ConditionalStatement const &stmt);
 
+  /// Visit a conditional operator. When an arm writes a variable, the
+  /// condition is read by a Conditional node that controls those writes.
   void handle(ast::ConditionalExpression const &expr);
+
+  /// Visit a binary operator. When the right operand of a short-circuit
+  /// operator writes a variable, the left operand is read by a Conditional
+  /// node that controls those writes.
+  void handle(ast::BinaryExpression const &expr);
 
   void handle(ast::CaseStatement const &stmt);
 
@@ -243,17 +250,29 @@ struct DataFlowAnalysis
   /// body contributes.
   void handle(ast::ForLoopStatement const &stmt);
 
-  /// Walk a conditional whose condition carries a pattern match, taking
-  /// over the branch bookkeeping the base class would otherwise do. The
-  /// base splits the flow state into branches before visiting the
-  /// pattern, and a pattern visit rejoins a split state, which discards
-  /// both branches along with the current node and every definition made
-  /// earlier in the block. Reading the condition and its pattern while
-  /// the state is whole and only then forking the two arms avoids that.
-  /// The match itself stays opaque, so both arms contribute.
-  template <typename TConditions, typename TrueFn, typename FalseFn>
-  void visitPatternConditional(TConditions const &conditions, TrueFn visitTrue,
-                               FalseFn visitFalse);
+  /// Walk a conditional as a whole: visit @p visitCondition, then fork
+  /// the state across the two arms and join them. Used for a conditional
+  /// whose condition carries a pattern match, where the base class splits
+  /// the flow state into branches before visiting the pattern, and a pattern
+  /// visit rejoins a split state, which discards both branches along with
+  /// the current node and every definition made earlier in the block.
+  /// Reading the condition while the state is whole and only then forking
+  /// avoids that. The match itself stays opaque, so both arms contribute.
+  template <typename CondFn, typename TrueFn, typename FalseFn>
+  void visitWhole(CondFn visitCondition, TrueFn visitTrue, FalseFn visitFalse);
+
+  /// Walk an operator whose condition decides which of its operands are
+  /// evaluated, where those operands write a variable. A Conditional node
+  /// at @p range reads the condition, feeds the enclosing node, and controls
+  /// the writes in the operands.
+  template <typename CondFn, typename TrueFn, typename FalseFn>
+  void visitGuarded(SourceRange range, CondFn visitCondition, TrueFn visitTrue,
+                    FalseFn visitFalse);
+
+  /// Visit the conditions of a conditional and any patterns they carry,
+  /// leaving the state whole.
+  template <typename TConditions>
+  void visitConditions(TConditions const &conditions);
 
   //===---------------------------------------------------------===//
   // State management

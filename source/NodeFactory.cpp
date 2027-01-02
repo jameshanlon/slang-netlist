@@ -12,10 +12,9 @@ auto NodeFactory::createAssignment(ast::Expression const &expr)
   return builder.graph.addNode(std::move(node));
 }
 
-auto NodeFactory::createConditional(ast::Statement const &stmt)
-    -> NetlistNode & {
-  auto node = std::make_unique<Conditional>(
-      builder.toTextLocation(stmt.sourceRange.start()));
+auto NodeFactory::createConditional(SourceRange range) -> NetlistNode & {
+  auto node =
+      std::make_unique<Conditional>(builder.toTextLocation(range.start()));
   return builder.graph.addNode(std::move(node));
 }
 

@@ -1105,3 +1105,126 @@ endmodule
     CHECK(combLoops.getAllLoops().size() == 1);
   }
 }
+
+TEST_CASE("Issue 182: an increment in a conditional operand depends on its "
+          "condition",
+          "[Bugs]") {
+  // Whether the increment runs is decided by the operator's condition, so
+  // the value it writes depends on that condition.
+  // Each right-hand side, and whether d also guards the increment.
+  std::vector<std::pair<std::string, bool>> const cases = {
+      {"c ? t++ : a", false},
+      {"c ? a : --t", false},
+      {"c && t++", false},
+      {"c || t++", false},
+      {"c -> t++", false},
+      {"{c ? t++ : a} + 8'd1", false},
+      {"c ? 8'(d && t++) : a", true},
+      {"c ? (u = a) + t++ : a", false}};
+  for (auto const &[rhs, guardedByD] : cases) {
+    DYNAMIC_SECTION(rhs) {
+      auto const tree = R"(
+module m(input logic [7:0] a, input logic c, d, output logic [7:0] y, z);
+  logic [7:0] t, u;
+  always_comb begin
+    t = a;
+    u = a;
+    y = )" + rhs + R"(;
+    z = t;
+  end
+endmodule
+)";
+      for (auto resolveAssignBits : {false, true}) {
+        for (auto expandOperations : {false, true}) {
+          CAPTURE(resolveAssignBits, expandOperations);
+          NetlistTest test(
+              tree, BuilderOptions{.resolveAssignBits = resolveAssignBits,
+                                   .expandOperations = expandOperations});
+          CombLoops combLoops(test.graph);
+          CHECK(combLoops.getAllLoops().empty());
+          CHECK(test.pathExists("m.c", "m.z"));
+          CHECK(test.pathExists("m.a", "m.z"));
+          CHECK(test.pathExists("m.c", "m.y"));
+          CHECK(test.pathExists("m.a", "m.y"));
+          if (guardedByD) {
+            CHECK(test.pathExists("m.d", "m.z"));
+          }
+        }
+      }
+    }
+  }
+}
+
+TEST_CASE("Issue 182: an increment in a short-circuit branch condition "
+          "depends on the operand before it",
+          "[Bugs]") {
+  auto const &tree = R"(
+module m(input logic [7:0] a, input logic b, c, output logic y,
+         output logic [7:0] z);
+  logic [7:0] t;
+  always_comb begin
+    t = a;
+    if (c && t++ > 3)
+      y = b;
+    else
+      y = 0;
+    z = t;
+  end
+endmodule
+)";
+  NetlistTest test(tree);
+  CHECK(test.pathExists("m.c", "m.z"));
+  CHECK(test.pathExists("m.a", "m.z"));
+  CHECK(test.pathExists("m.c", "m.y"));
+  CHECK(test.pathExists("m.a", "m.y"));
+}
+
+TEST_CASE("Issue 182: an operand condition does not control later writes",
+          "[Bugs]") {
+  // The condition only controls the writes in the operand it guards.
+  auto const &tree = R"(
+module m(input logic [7:0] a, b, input logic c, output logic [7:0] y, z, w);
+  logic [7:0] t, u;
+  always_comb begin
+    t = a;
+    y = c ? t++ : a;
+    u = b;
+    t = b;
+    z = t;
+    w = u;
+  end
+endmodule
+)";
+  for (auto resolveAssignBits : {false, true}) {
+    for (auto expandOperations : {false, true}) {
+      CAPTURE(resolveAssignBits, expandOperations);
+      NetlistTest test(tree,
+                       BuilderOptions{.resolveAssignBits = resolveAssignBits,
+                                      .expandOperations = expandOperations});
+      CHECK(test.pathExists("m.c", "m.y"));
+      CHECK_FALSE(test.pathExists("m.c", "m.z"));
+      CHECK_FALSE(test.pathExists("m.c", "m.w"));
+    }
+  }
+}
+
+TEST_CASE("Issue 182: a write in an arm a constant condition rules out is "
+          "not recorded",
+          "[Bugs]") {
+  // The condition is constant in each unrolled iteration, so the arm never
+  // runs and only the first definition of t reaches z.
+  auto const &tree = R"(
+module m(input logic [7:0] a, b, output logic [3:0] y, output logic [7:0] z);
+  logic [7:0] t;
+  always_comb begin
+    t = a;
+    for (int i = 0; i < 4; i++)
+      y[i] = (i == 7) ? ((t = b) != 0) : a[i];
+    z = t;
+  end
+endmodule
+)";
+  NetlistTest test(tree);
+  CHECK(test.pathExists("m.a", "m.z"));
+  CHECK_FALSE(test.pathExists("m.b", "m.z"));
+}

@@ -299,12 +299,14 @@ void DataFlowAnalysis::handle(ast::AssignmentExpression const &expr) {
   // its target. A statement-level assignment does leave its node current, so
   // that control-flow joins can connect to it.
   auto guard = ScopeGuard([this, previous = getState().node,
+                           previousCondition = getState().condition,
                            nested = assignmentDepth > 0,
                            previousTarget = compoundTarget] {
     assignmentDepth--;
     compoundTarget = previousTarget;
     if (nested) {
       getState().node = previous;
+      getState().condition = previousCondition;
     }
   });
   assignmentDepth++;
@@ -490,7 +492,7 @@ void DataFlowAnalysis::handle(ast::ConditionalStatement const &stmt) {
     return;
   }
 
-  auto &node = builder.nodeFactory.createConditional(stmt);
+  auto &node = builder.nodeFactory.createConditional(stmt.sourceRange);
   updateNode(&node, true);
 
   if (!patternBearing) {
@@ -498,36 +500,86 @@ void DataFlowAnalysis::handle(ast::ConditionalStatement const &stmt) {
     return;
   }
 
-  visitPatternConditional(
-      stmt.conditions, [&] { visit(stmt.ifTrue); },
-      [&] {
-        if (stmt.ifFalse != nullptr) {
-          visit(*stmt.ifFalse);
-        }
-      });
+  visitWhole([&] { visitConditions(stmt.conditions); },
+             [&] { visit(stmt.ifTrue); },
+             [&] {
+               if (stmt.ifFalse != nullptr) {
+                 visit(*stmt.ifFalse);
+               }
+             });
 }
 
 void DataFlowAnalysis::handle(ast::ConditionalExpression const &expr) {
   DEBUG_PRINT("ConditionalExpression\n");
 
-  if (!hasPattern(expr.conditions)) {
+  auto conditions = [&] { visitConditions(expr.conditions); };
+  auto visitTrue = [&] { visit(expr.left()); };
+  auto visitFalse = [&] { visit(expr.right()); };
+
+  // A condition that is constant here, such as one on an unrolled loop
+  // variable, leaves the base class to discard the arm it rules out.
+  auto isConstant = [&](auto const &cond) -> bool {
+    return cond.pattern == nullptr && tryEvalBool(*cond.expr);
+  };
+  if (getState().node != nullptr && armsWrite(expr) &&
+      !std::all_of(expr.conditions.begin(), expr.conditions.end(),
+                   isConstant)) {
+    visitGuarded(expr.sourceRange, conditions, visitTrue, visitFalse);
+  } else if (hasPattern(expr.conditions)) {
+    visitWhole(conditions, visitTrue, visitFalse);
+  } else {
+    visitExpr(expr);
+  }
+}
+
+void DataFlowAnalysis::handle(ast::BinaryExpression const &expr) {
+  if (getState().node == nullptr || !ast::OpInfo::isShortCircuit(expr.op) ||
+      !hasWrite(expr.right()) || tryEvalBool(expr.left())) {
     visitExpr(expr);
     return;
   }
 
-  visitPatternConditional(
-      expr.conditions, [&] { visit(expr.left()); },
-      [&] { visit(expr.right()); });
+  // The right operand is evaluated on one path and skipped on the other.
+  visitGuarded(
+      expr.sourceRange,
+      [&] {
+        visit(expr.left());
+        unsplit();
+      },
+      [&] { visit(expr.right()); }, [] {});
 }
 
-template <typename TConditions, typename TrueFn, typename FalseFn>
-void DataFlowAnalysis::visitPatternConditional(TConditions const &conditions,
-                                               TrueFn visitTrue,
-                                               FalseFn visitFalse) {
+template <typename CondFn, typename TrueFn, typename FalseFn>
+void DataFlowAnalysis::visitGuarded(SourceRange range, CondFn visitCondition,
+                                    TrueFn visitTrue, FalseFn visitFalse) {
+  auto &control = builder.nodeFactory.createConditional(range);
+  auto *enclosing = getState().node;
+  auto *enclosingCondition = getState().condition;
+
+  // In a branch's condition the pending control is the branching node
+  // itself, which does not control what its own condition evaluates.
+  auto *outer = enclosingCondition == enclosing ? nullptr : enclosingCondition;
+  if (outer != nullptr) {
+    builder.addDependency(*outer, control);
+  }
+  getState().node = &control;
+  getState().condition = outer;
+  visitCondition();
+
+  // The condition's value still reaches the enclosing node, and the control
+  // node is pending for the writes in the guarded operands.
+  builder.addDependency(control, *enclosing);
+  getState().node = enclosing;
+  getState().condition = &control;
+  visitWhole([] {}, visitTrue, visitFalse);
+  getState().condition = enclosingCondition;
+}
+
+template <typename TConditions>
+void DataFlowAnalysis::visitConditions(TConditions const &conditions) {
   // Rejoin after every sub-visit. The base class only rejoins on its own
-  // behalf outside a condition, so a short-circuit operator in the
-  // subject, or an arm that branches, can leave the state split, and the
-  // fork below needs it whole.
+  // behalf outside a condition, so a short-circuit operator in the subject
+  // can leave the state split, and the fork that follows needs it whole.
   for (auto const &cond : conditions) {
     visit(*cond.expr);
     unsplit();
@@ -536,7 +588,14 @@ void DataFlowAnalysis::visitPatternConditional(TConditions const &conditions,
       unsplit();
     }
   }
+}
 
+template <typename CondFn, typename TrueFn, typename FalseFn>
+void DataFlowAnalysis::visitWhole(CondFn visitCondition, TrueFn visitTrue,
+                                  FalseFn visitFalse) {
+  // An arm that branches can leave the state split, and the join needs it
+  // whole.
+  visitCondition();
   auto initial = copyState(getState());
   visitTrue();
   unsplit();
@@ -642,7 +701,7 @@ void DataFlowAnalysis::handle(ast::ForLoopStatement const &stmt) {
   // The condition decides how many times the body runs, so everything it
   // reads, the loop variables the header set up included, reaches whatever
   // the body drives.
-  auto &node = builder.nodeFactory.createConditional(stmt);
+  auto &node = builder.nodeFactory.createConditional(stmt.sourceRange);
   updateNode(&node, true);
   visit(*stmt.stopExpr);
   unsplit();

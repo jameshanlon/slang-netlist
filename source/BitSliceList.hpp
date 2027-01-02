@@ -11,6 +11,7 @@ class BumpAllocator;
 } // namespace slang
 
 namespace slang::ast {
+class ConditionalExpression;
 class EvalContext;
 class Expression;
 } // namespace slang::ast
@@ -75,6 +76,14 @@ public:
 private:
   std::vector<BitSlice> slices;
 };
+
+/// Whether evaluating @p expr writes a variable. Each write must be visited
+/// exactly once, so it cannot be split or masked away.
+auto hasWrite(ast::Expression const &expr) -> bool;
+
+/// Whether either arm of @p expr writes a variable, so that the write runs
+/// only when its arm is selected.
+auto armsWrite(ast::ConditionalExpression const &expr) -> bool;
 
 /// A zipped segment covering `[concatLo, concatHi)` in a common bit
 /// space. `lhsSources` / `rhsSources` refer to the sources of whichever

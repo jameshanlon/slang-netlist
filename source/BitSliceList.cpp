@@ -587,6 +587,12 @@ void buildInto(BitSliceList &out, const Expression &expr, EvalContext &evalCtx,
       buildInto(out, *known, evalCtx, alloc, cuts, mode);
       break;
     }
+    // The flow analysis tracks which arm a write runs in only when it visits
+    // the whole operator. An expression split bitwise has no writes.
+    if (mode != BitwiseMode::Split && armsWrite(cond)) {
+      out.pushOpaque(expr);
+      break;
+    }
     // The high bits of a sign-extended arm depend on its sign bit. They have
     // no driver, but an opaque arm reading the same value would still give the
     // dependency. Splitting that arm would lose it, so read the sign bit.
@@ -797,6 +803,14 @@ auto alignSegments(const BitSliceList &lhs, const BitSliceList &rhs)
     lo = hi;
   }
   return result;
+}
+
+auto hasWrite(const Expression &expr) -> bool {
+  return findOperators(expr).hasWrite;
+}
+
+auto armsWrite(const ConditionalExpression &expr) -> bool {
+  return hasWrite(expr.left()) || hasWrite(expr.right());
 }
 
 } // namespace slang::netlist
