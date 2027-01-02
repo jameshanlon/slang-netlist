@@ -120,6 +120,8 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:affc868eee760749d677c67049bcf2e9f" id="r_affc868eee760749d677c67049bcf2e9f"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#affc868eee760749d677c67049bcf2e9f">build</a> (ast::Compilation &amp;compilation, analysis::AnalysisManager &amp;analysisManager, <a class="el" href="structslang_1_1netlist_1_1BuilderOptions.html">BuilderOptions</a> options={})</td></tr>
 <tr class="memitem:aaa288c3a5da8ab46743b61a864250fa7" id="r_aaa288c3a5da8ab46743b61a864250fa7"><td class="memItemLeft">auto&#160;</td><td class="memItemRight"><a class="el" href="#aaa288c3a5da8ab46743b61a864250fa7">lookup</a> (std::string_view name) const -&gt; <a class="el" href="classslang_1_1netlist_1_1NetlistNode.html">NetlistNode</a> *</td></tr>
 <tr class="memitem:a1775f8b4cb3d9356600b3cefd2ac59cc" id="r_a1775f8b4cb3d9356600b3cefd2ac59cc"><td class="memItemLeft">auto&#160;</td><td class="memItemRight"><a class="el" href="#a1775f8b4cb3d9356600b3cefd2ac59cc">lookup</a> (std::string_view name, <a class="el" href="structslang_1_1netlist_1_1DriverBitRange.html">DriverBitRange</a> bounds) const -&gt; std::vector&lt; <a class="el" href="classslang_1_1netlist_1_1NetlistNode.html">NetlistNode</a> * &gt;</td></tr>
+<tr class="memitem:ac4a9bece1ec772bb5d87c1fcac1fb141" id="r_ac4a9bece1ec772bb5d87c1fcac1fb141"><td class="memItemLeft">auto&#160;</td><td class="memItemRight"><a class="el" href="#ac4a9bece1ec772bb5d87c1fcac1fb141">lookupAll</a> (std::string_view name) const -&gt; std::vector&lt; <a class="el" href="classslang_1_1netlist_1_1NetlistNode.html">NetlistNode</a> * &gt;</td></tr>
+<tr class="memdesc:ac4a9bece1ec772bb5d87c1fcac1fb141"><td class="mdescLeft">&#160;</td><td class="mdescRight">Return every node whose hierarchical path is <code class="param">name</code>.  <br /></td></tr>
 <tr class="memitem:a1991e643fecaa0f4ad7de224868de488" id="r_a1991e643fecaa0f4ad7de224868de488"><td class="memItemLeft">auto&#160;</td><td class="memItemRight"><a class="el" href="#a1991e643fecaa0f4ad7de224868de488">getDrivers</a> (std::string_view name, <a class="el" href="structslang_1_1netlist_1_1DriverBitRange.html">DriverBitRange</a> bounds) const -&gt; std::vector&lt; <a class="el" href="classslang_1_1netlist_1_1NetlistNode.html">NetlistNode</a> * &gt;</td></tr>
 <tr class="memitem:a927e217f17e91aa8582dcd110aa893f9" id="r_a927e217f17e91aa8582dcd110aa893f9"><td class="memItemLeft">auto&#160;</td><td class="memItemRight"><a class="el" href="#a927e217f17e91aa8582dcd110aa893f9">getDrivers</a> (<a class="el" href="classslang_1_1netlist_1_1NetlistNode.html">NetlistNode</a> const &amp;node) const -&gt; std::vector&lt; <a class="el" href="classslang_1_1netlist_1_1NetlistNode.html">NetlistNode</a> * &gt;</td></tr>
 <tr class="memitem:ac1dd8a4c937efcbb6ce2c1592a31f36b" id="r_ac1dd8a4c937efcbb6ce2c1592a31f36b"><td class="memItemLeft">auto&#160;</td><td class="memItemRight"><a class="el" href="#ac1dd8a4c937efcbb6ce2c1592a31f36b">getBitDrivers</a> (std::string_view name, <a class="el" href="structslang_1_1netlist_1_1DriverBitRange.html">DriverBitRange</a> bounds) const -&gt; std::vector&lt; <a class="el" href="structslang_1_1netlist_1_1NetlistGraph_1_1BitDriver.html">BitDriver</a> &gt;</td></tr>
@@ -756,6 +758,33 @@ Additional Inherited Members</h2></td></tr>
 </div><div class="memdoc">
 <p>Lookup nodes by hierarchical name and bit range.</p>
 <p>Returns all <a class="el" href="classslang_1_1netlist_1_1Port.html">Port</a>, <a class="el" href="classslang_1_1netlist_1_1Variable.html">Variable</a>, and <a class="el" href="classslang_1_1netlist_1_1State.html">State</a> nodes whose hierarchical path matches <code class="param">name</code> and whose bounds overlap with <code class="param">bounds</code>. </p>
+
+</div>
+</div>
+<a id="ac4a9bece1ec772bb5d87c1fcac1fb141" name="ac4a9bece1ec772bb5d87c1fcac1fb141"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ac4a9bece1ec772bb5d87c1fcac1fb141">&#9670;&#160;</a></span>lookupAll()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">auto slang::netlist::NetlistGraph::lookupAll </td>
+          <td>(</td>
+          <td class="paramtype">std::string_view</td>          <td class="paramname"><span class="paramname"><em>name</em></span></td><td>)</td>
+          <td> const -&gt;  std::vector&lt; <a class="el" href="classslang_1_1netlist_1_1NetlistNode.html">NetlistNode</a> * &gt;</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel nodiscard">nodiscard</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>Return every node whose hierarchical path is <code class="param">name</code>. </p>
 
 </div>
 </div>

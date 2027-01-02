@@ -28,10 +28,11 @@ var searchData=
   ['reportvisitorbase_3c_20reportvariables_2c_20variableinfo_20_3e_25',['ReportVisitorBase&lt; ReportVariables, VariableInfo &gt;',['../classslang_1_1report_1_1ReportVisitorBase.html',1,'slang::report']]],
   ['reserve_26',['reserve',['../classslang_1_1netlist_1_1FileTable.html#ae10140ca34e79d664c0a4b084a2deb46',1,'slang::netlist::FileTable']]],
   ['resolution_27',['resolution',['../user-guide.html#bit-dependency-resolution',1,'Bit dependency resolution'],['../developer-guide.html#internals-bit-aligned',1,'Bit dependency resolution']]],
-  ['resolveassignbits_28',['resolveAssignBits',['../structslang_1_1netlist_1_1BuilderOptions.html#ae51531472066ce7f5637daf9b2cad576',1,'slang::netlist::BuilderOptions']]],
-  ['reuseoraddedge_29',['reuseOrAddEdge',['../classslang_1_1netlist_1_1Node.html#a9a0a57374e7903b9877c401247f35ea7',1,'slang::netlist::Node']]],
-  ['reverse_30',['reverse',['../classslang_1_1netlist_1_1NetlistPath.html#a18d5848e26ade205072a0b590b7cd360',1,'slang::netlist::NetlistPath']]],
-  ['row_31',['Row',['../structslang_1_1netlist_1_1Utilities.html#a4b0bf762ffe3b344565f5da7e9114e00',1,'slang::netlist::Utilities']]],
-  ['rows_32',['rows',['../structslang_1_1netlist_1_1TableRows.html#a47979d9d93e95a52c4eda162887dacbc',1,'slang::netlist::TableRows']]],
-  ['running_20the_20slang_20netlist_20queries_33',['Running the slang-netlist queries',['../user-guide.html#python-query',1,'']]]
+  ['resolve_28',['resolve',['../classslang_1_1netlist_1_1NetlistQuery.html#a22618c58824cea1996c7c28ed514344f',1,'slang::netlist::NetlistQuery']]],
+  ['resolveassignbits_29',['resolveAssignBits',['../structslang_1_1netlist_1_1BuilderOptions.html#ae51531472066ce7f5637daf9b2cad576',1,'slang::netlist::BuilderOptions']]],
+  ['reuseoraddedge_30',['reuseOrAddEdge',['../classslang_1_1netlist_1_1Node.html#a9a0a57374e7903b9877c401247f35ea7',1,'slang::netlist::Node']]],
+  ['reverse_31',['reverse',['../classslang_1_1netlist_1_1NetlistPath.html#a18d5848e26ade205072a0b590b7cd360',1,'slang::netlist::NetlistPath']]],
+  ['row_32',['Row',['../structslang_1_1netlist_1_1Utilities.html#a4b0bf762ffe3b344565f5da7e9114e00',1,'slang::netlist::Utilities']]],
+  ['rows_33',['rows',['../structslang_1_1netlist_1_1TableRows.html#a47979d9d93e95a52c4eda162887dacbc',1,'slang::netlist::TableRows']]],
+  ['running_20the_20slang_20netlist_20queries_34',['Running the slang-netlist queries',['../user-guide.html#python-query',1,'']]]
 ];

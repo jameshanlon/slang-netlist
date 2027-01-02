@@ -2,7 +2,7 @@ var searchData=
 [
   ['scopes_0',['scopes',['../structslang_1_1netlist_1_1QueryFilters.html#a4c4fcd0765aabc9ee925b61155d3d5f2',1,'slang::netlist::QueryFilters']]],
   ['selectoutputformat_1',['selectOutputFormat',['../namespaceslang_1_1netlist.html#a1588e3a9b0f2b9da4a4a65fd0f247632',1,'slang::netlist']]],
-  ['sensitivity_2',['sensitivity',['../classslang_1_1netlist_1_1NetlistQuery.html#a199d01b8864f25d166b0751eed5d0b3f',1,'slang::netlist::NetlistQuery']]],
+  ['sensitivity_2',['sensitivity',['../classslang_1_1netlist_1_1NetlistQuery.html#a2cd9f4e9114c80c4f5b8dffb7fb42806',1,'slang::netlist::NetlistQuery']]],
   ['sensitivityrow_3',['SensitivityRow',['../structslang_1_1netlist_1_1SensitivityRow.html',1,'slang::netlist']]],
   ['sensitivitysource_4',['SensitivitySource',['../structslang_1_1netlist_1_1NetlistGraph_1_1SensitivitySource.html',1,'slang::netlist::NetlistGraph']]],
   ['serialization_5',['Export and serialization',['../user-guide.html#cli-export',1,'']]],

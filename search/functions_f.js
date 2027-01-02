@@ -1,7 +1,7 @@
 var searchData=
 [
   ['selectoutputformat_0',['selectOutputFormat',['../namespaceslang_1_1netlist.html#a1588e3a9b0f2b9da4a4a65fd0f247632',1,'slang::netlist']]],
-  ['sensitivity_1',['sensitivity',['../classslang_1_1netlist_1_1NetlistQuery.html#a199d01b8864f25d166b0751eed5d0b3f',1,'slang::netlist::NetlistQuery']]],
+  ['sensitivity_1',['sensitivity',['../classslang_1_1netlist_1_1NetlistQuery.html#a2cd9f4e9114c80c4f5b8dffb7fb42806',1,'slang::netlist::NetlistQuery']]],
   ['serialize_2',['serialize',['../structslang_1_1netlist_1_1NetlistSerializer.html#a91d73a6f9d58ad59cb2ad5a027d6bf33',1,'slang::netlist::NetlistSerializer']]],
   ['setbuildprofile_3',['setBuildProfile',['../classslang_1_1netlist_1_1NetlistGraph.html#a1054466ed0f74ec8eeff8f3a29b6e923',1,'slang::netlist::NetlistGraph']]],
   ['setedgekind_4',['setEdgeKind',['../classslang_1_1netlist_1_1NetlistEdge.html#a2dc15551fdea30c1a1bbd4ea58e8e7c0',1,'slang::netlist::NetlistEdge']]],

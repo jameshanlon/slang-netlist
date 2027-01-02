@@ -107,18 +107,21 @@ Public Member Functions</h2></td></tr>
 <tr class="memdesc:a7206c1fb1a02a7cce13c7d16b5ad12cb"><td class="mdescLeft">&#160;</td><td class="mdescRight">Named nodes whose path matches the glob <code class="param">pattern</code>.  <br /></td></tr>
 <tr class="memitem:a3b052fbdbb93ade00b713621191d4fce" id="r_a3b052fbdbb93ade00b713621191d4fce"><td class="memItemLeft">auto&#160;</td><td class="memItemRight"><a class="el" href="#a3b052fbdbb93ade00b713621191d4fce">findRegex</a> (std::string_view pattern, <a class="el" href="structslang_1_1netlist_1_1QueryFilters.html">QueryFilters</a> const &amp;filters={}) const -&gt; std::vector&lt; <a class="el" href="structslang_1_1netlist_1_1NodeRow.html">NodeRow</a> &gt;</td></tr>
 <tr class="memdesc:a3b052fbdbb93ade00b713621191d4fce"><td class="mdescLeft">&#160;</td><td class="mdescRight">Named nodes whose path matches the regex <code class="param">pattern</code>.  <br /></td></tr>
-<tr class="memitem:acef1d4f83d06064c2b9fd760c94281f1" id="r_acef1d4f83d06064c2b9fd760c94281f1"><td class="memItemLeft">auto&#160;</td><td class="memItemRight"><a class="el" href="#acef1d4f83d06064c2b9fd760c94281f1">fanOut</a> (std::string_view name, <a class="el" href="structslang_1_1netlist_1_1QueryFilters.html">QueryFilters</a> const &amp;filters={}) const -&gt; std::optional&lt; std::vector&lt; <a class="el" href="structslang_1_1netlist_1_1NodeRow.html">NodeRow</a> &gt; &gt;</td></tr>
-<tr class="memdesc:acef1d4f83d06064c2b9fd760c94281f1"><td class="mdescLeft">&#160;</td><td class="mdescRight">Named nodes in the combinational fan-out of the node <code class="param">name</code>.  <br /></td></tr>
-<tr class="memitem:aab0dec9d889b0772c4ad2093a83204e1" id="r_aab0dec9d889b0772c4ad2093a83204e1"><td class="memItemLeft">auto&#160;</td><td class="memItemRight"><a class="el" href="#aab0dec9d889b0772c4ad2093a83204e1">fanIn</a> (std::string_view name, <a class="el" href="structslang_1_1netlist_1_1QueryFilters.html">QueryFilters</a> const &amp;filters={}) const -&gt; std::optional&lt; std::vector&lt; <a class="el" href="structslang_1_1netlist_1_1NodeRow.html">NodeRow</a> &gt; &gt;</td></tr>
-<tr class="memdesc:aab0dec9d889b0772c4ad2093a83204e1"><td class="mdescLeft">&#160;</td><td class="mdescRight">Named nodes in the combinational fan-in of the node <code class="param">name</code>.  <br /></td></tr>
-<tr class="memitem:a199d01b8864f25d166b0751eed5d0b3f" id="r_a199d01b8864f25d166b0751eed5d0b3f"><td class="memItemLeft">auto&#160;</td><td class="memItemRight"><a class="el" href="#a199d01b8864f25d166b0751eed5d0b3f">sensitivity</a> (std::string_view name, <a class="el" href="structslang_1_1netlist_1_1QueryFilters.html">QueryFilters</a> const &amp;filters={}) const -&gt; std::optional&lt; std::vector&lt; <a class="el" href="structslang_1_1netlist_1_1SensitivityRow.html">SensitivityRow</a> &gt; &gt;</td></tr>
-<tr class="memitem:a96b8d077be12bb69f497610d3da8b507" id="r_a96b8d077be12bb69f497610d3da8b507"><td class="memItemLeft">auto&#160;</td><td class="memItemRight"><a class="el" href="#a96b8d077be12bb69f497610d3da8b507">constantDrivers</a> (std::string_view name) const -&gt; std::optional&lt; std::vector&lt; <a class="el" href="structslang_1_1netlist_1_1ConstantRow.html">ConstantRow</a> &gt; &gt;</td></tr>
-<tr class="memdesc:a96b8d077be12bb69f497610d3da8b507"><td class="mdescLeft">&#160;</td><td class="mdescRight">Constants driving the node <code class="param">name</code>, if it is tied off.  <br /></td></tr>
+<tr class="memitem:a22618c58824cea1996c7c28ed514344f" id="r_a22618c58824cea1996c7c28ed514344f"><td class="memItemLeft">auto&#160;</td><td class="memItemRight"><a class="el" href="#a22618c58824cea1996c7c28ed514344f">resolve</a> (<a class="el" href="structslang_1_1netlist_1_1NodeSpec.html">NodeSpec</a> const &amp;spec) const -&gt; std::vector&lt; <a class="el" href="classslang_1_1netlist_1_1NetlistNode.html">NetlistNode</a> * &gt;</td></tr>
+<tr class="memdesc:a22618c58824cea1996c7c28ed514344f"><td class="mdescLeft">&#160;</td><td class="mdescRight">The nodes a single-node query on <code class="param">spec</code> starts from.  <br /></td></tr>
+<tr class="memitem:a45f3f2fb7b5267e82d6d6c9ac016ad4e" id="r_a45f3f2fb7b5267e82d6d6c9ac016ad4e"><td class="memItemLeft">auto&#160;</td><td class="memItemRight"><a class="el" href="#a45f3f2fb7b5267e82d6d6c9ac016ad4e">fanOut</a> (<a class="el" href="structslang_1_1netlist_1_1NodeSpec.html">NodeSpec</a> const &amp;spec, <a class="el" href="structslang_1_1netlist_1_1QueryFilters.html">QueryFilters</a> const &amp;filters={}) const -&gt; std::optional&lt; std::vector&lt; <a class="el" href="structslang_1_1netlist_1_1NodeRow.html">NodeRow</a> &gt; &gt;</td></tr>
+<tr class="memdesc:a45f3f2fb7b5267e82d6d6c9ac016ad4e"><td class="mdescLeft">&#160;</td><td class="mdescRight">Named nodes in the combinational fan-out of <code class="param">spec</code>.  <br /></td></tr>
+<tr class="memitem:a963ebaafd7b186f1d916113e0b75e5d0" id="r_a963ebaafd7b186f1d916113e0b75e5d0"><td class="memItemLeft">auto&#160;</td><td class="memItemRight"><a class="el" href="#a963ebaafd7b186f1d916113e0b75e5d0">fanIn</a> (<a class="el" href="structslang_1_1netlist_1_1NodeSpec.html">NodeSpec</a> const &amp;spec, <a class="el" href="structslang_1_1netlist_1_1QueryFilters.html">QueryFilters</a> const &amp;filters={}) const -&gt; std::optional&lt; std::vector&lt; <a class="el" href="structslang_1_1netlist_1_1NodeRow.html">NodeRow</a> &gt; &gt;</td></tr>
+<tr class="memdesc:a963ebaafd7b186f1d916113e0b75e5d0"><td class="mdescLeft">&#160;</td><td class="mdescRight">Named nodes in the combinational fan-in of <code class="param">spec</code>.  <br /></td></tr>
+<tr class="memitem:a2cd9f4e9114c80c4f5b8dffb7fb42806" id="r_a2cd9f4e9114c80c4f5b8dffb7fb42806"><td class="memItemLeft">auto&#160;</td><td class="memItemRight"><a class="el" href="#a2cd9f4e9114c80c4f5b8dffb7fb42806">sensitivity</a> (<a class="el" href="structslang_1_1netlist_1_1NodeSpec.html">NodeSpec</a> const &amp;spec, <a class="el" href="structslang_1_1netlist_1_1QueryFilters.html">QueryFilters</a> const &amp;filters={}) const -&gt; std::optional&lt; std::vector&lt; <a class="el" href="structslang_1_1netlist_1_1SensitivityRow.html">SensitivityRow</a> &gt; &gt;</td></tr>
+<tr class="memdesc:a2cd9f4e9114c80c4f5b8dffb7fb42806"><td class="mdescLeft">&#160;</td><td class="mdescRight">Clocks and resets gating <code class="param">spec</code>.  <br /></td></tr>
+<tr class="memitem:a23656914e1a74658fe5891a2fd79bfe2" id="r_a23656914e1a74658fe5891a2fd79bfe2"><td class="memItemLeft">auto&#160;</td><td class="memItemRight"><a class="el" href="#a23656914e1a74658fe5891a2fd79bfe2">constantDrivers</a> (<a class="el" href="structslang_1_1netlist_1_1NodeSpec.html">NodeSpec</a> const &amp;spec) const -&gt; std::optional&lt; std::vector&lt; <a class="el" href="structslang_1_1netlist_1_1ConstantRow.html">ConstantRow</a> &gt; &gt;</td></tr>
+<tr class="memdesc:a23656914e1a74658fe5891a2fd79bfe2"><td class="mdescLeft">&#160;</td><td class="mdescRight">Constants driving <code class="param">spec</code>, if every node it resolves to is tied off.  <br /></td></tr>
 <tr class="memitem:af87a988b6a40c13d1ab3e729550e3070" id="r_af87a988b6a40c13d1ab3e729550e3070"><td class="memItemLeft">auto&#160;</td><td class="memItemRight"><a class="el" href="#af87a988b6a40c13d1ab3e729550e3070">drivers</a> (<a class="el" href="structslang_1_1netlist_1_1NodeSpec.html">NodeSpec</a> const &amp;spec) const -&gt; std::optional&lt; std::vector&lt; <a class="el" href="structslang_1_1netlist_1_1DriverRow.html">DriverRow</a> &gt; &gt;</td></tr>
 </table>
 <a name="details" id="details"></a><h2 id="header-details" class="groupheader">Detailed Description</h2>
 <div class="textblock"><p>Queries over a netlist that return structured rows.</p>
-<p>Single-node queries return nullopt if the named node does not exist. </p>
+<p>A single-node query names its node with an exact hierarchical path and an optional bit range. Several nodes can share a path, such as the slices of a split signal, or a register and the output port it drives, so the query combines the results over every node with that path whose bits overlap the range. It returns nullopt if there is no such node. </p>
 </div><a name="doc-constructors" id="doc-constructors"></a><h2 id="header-doc-constructors" class="groupheader">Constructor &amp; Destructor Documentation</h2>
 <a id="ac0b4f7ac34a83a96ebea07e8f46efc25" name="ac0b4f7ac34a83a96ebea07e8f46efc25"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#ac0b4f7ac34a83a96ebea07e8f46efc25">&#9670;&#160;</a></span>NetlistQuery()</h2>
@@ -148,8 +151,8 @@ Public Member Functions</h2></td></tr>
 </div>
 </div>
 <a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">Member Function Documentation</h2>
-<a id="a96b8d077be12bb69f497610d3da8b507" name="a96b8d077be12bb69f497610d3da8b507"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a96b8d077be12bb69f497610d3da8b507">&#9670;&#160;</a></span>constantDrivers()</h2>
+<a id="a23656914e1a74658fe5891a2fd79bfe2" name="a23656914e1a74658fe5891a2fd79bfe2"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a23656914e1a74658fe5891a2fd79bfe2">&#9670;&#160;</a></span>constantDrivers()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -160,7 +163,7 @@ Public Member Functions</h2></td></tr>
         <tr>
           <td class="memname">auto slang::netlist::NetlistQuery::constantDrivers </td>
           <td>(</td>
-          <td class="paramtype">std::string_view</td>          <td class="paramname"><span class="paramname"><em>name</em></span></td><td>)</td>
+          <td class="paramtype"><a class="el" href="structslang_1_1netlist_1_1NodeSpec.html">NodeSpec</a> const &amp;</td>          <td class="paramname"><span class="paramname"><em>spec</em></span></td><td>)</td>
           <td> const -&gt;  std::optional&lt; std::vector&lt; <a class="el" href="structslang_1_1netlist_1_1ConstantRow.html">ConstantRow</a> &gt; &gt;</td>
         </tr>
       </table>
@@ -171,7 +174,7 @@ Public Member Functions</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p>Constants driving the node <code class="param">name</code>, if it is tied off. </p>
+<p>Constants driving <code class="param">spec</code>, if every node it resolves to is tied off. </p>
 
 </div>
 </div>
@@ -201,8 +204,8 @@ Public Member Functions</h2></td></tr>
 
 </div>
 </div>
-<a id="aab0dec9d889b0772c4ad2093a83204e1" name="aab0dec9d889b0772c4ad2093a83204e1"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#aab0dec9d889b0772c4ad2093a83204e1">&#9670;&#160;</a></span>fanIn()</h2>
+<a id="a963ebaafd7b186f1d916113e0b75e5d0" name="a963ebaafd7b186f1d916113e0b75e5d0"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a963ebaafd7b186f1d916113e0b75e5d0">&#9670;&#160;</a></span>fanIn()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -213,7 +216,7 @@ Public Member Functions</h2></td></tr>
         <tr>
           <td class="memname">auto slang::netlist::NetlistQuery::fanIn </td>
           <td>(</td>
-          <td class="paramtype">std::string_view</td>          <td class="paramname"><span class="paramname"><em>name</em></span>, </td>
+          <td class="paramtype"><a class="el" href="structslang_1_1netlist_1_1NodeSpec.html">NodeSpec</a> const &amp;</td>          <td class="paramname"><span class="paramname"><em>spec</em></span>, </td>
         </tr>
         <tr>
           <td class="paramkey"></td>
@@ -228,12 +231,12 @@ Public Member Functions</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p>Named nodes in the combinational fan-in of the node <code class="param">name</code>. </p>
+<p>Named nodes in the combinational fan-in of <code class="param">spec</code>. </p>
 
 </div>
 </div>
-<a id="acef1d4f83d06064c2b9fd760c94281f1" name="acef1d4f83d06064c2b9fd760c94281f1"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#acef1d4f83d06064c2b9fd760c94281f1">&#9670;&#160;</a></span>fanOut()</h2>
+<a id="a45f3f2fb7b5267e82d6d6c9ac016ad4e" name="a45f3f2fb7b5267e82d6d6c9ac016ad4e"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a45f3f2fb7b5267e82d6d6c9ac016ad4e">&#9670;&#160;</a></span>fanOut()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -244,7 +247,7 @@ Public Member Functions</h2></td></tr>
         <tr>
           <td class="memname">auto slang::netlist::NetlistQuery::fanOut </td>
           <td>(</td>
-          <td class="paramtype">std::string_view</td>          <td class="paramname"><span class="paramname"><em>name</em></span>, </td>
+          <td class="paramtype"><a class="el" href="structslang_1_1netlist_1_1NodeSpec.html">NodeSpec</a> const &amp;</td>          <td class="paramname"><span class="paramname"><em>spec</em></span>, </td>
         </tr>
         <tr>
           <td class="paramkey"></td>
@@ -259,7 +262,7 @@ Public Member Functions</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p>Named nodes in the combinational fan-out of the node <code class="param">name</code>. </p>
+<p>Named nodes in the combinational fan-out of <code class="param">spec</code>. </p>
 
 </div>
 </div>
@@ -352,8 +355,35 @@ Public Member Functions</h2></td></tr>
 
 </div>
 </div>
-<a id="a199d01b8864f25d166b0751eed5d0b3f" name="a199d01b8864f25d166b0751eed5d0b3f"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a199d01b8864f25d166b0751eed5d0b3f">&#9670;&#160;</a></span>sensitivity()</h2>
+<a id="a22618c58824cea1996c7c28ed514344f" name="a22618c58824cea1996c7c28ed514344f"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a22618c58824cea1996c7c28ed514344f">&#9670;&#160;</a></span>resolve()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">auto slang::netlist::NetlistQuery::resolve </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="structslang_1_1netlist_1_1NodeSpec.html">NodeSpec</a> const &amp;</td>          <td class="paramname"><span class="paramname"><em>spec</em></span></td><td>)</td>
+          <td> const -&gt;  std::vector&lt; <a class="el" href="classslang_1_1netlist_1_1NetlistNode.html">NetlistNode</a> * &gt;</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel nodiscard">nodiscard</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>The nodes a single-node query on <code class="param">spec</code> starts from. </p>
+
+</div>
+</div>
+<a id="a2cd9f4e9114c80c4f5b8dffb7fb42806" name="a2cd9f4e9114c80c4f5b8dffb7fb42806"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a2cd9f4e9114c80c4f5b8dffb7fb42806">&#9670;&#160;</a></span>sensitivity()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -364,7 +394,7 @@ Public Member Functions</h2></td></tr>
         <tr>
           <td class="memname">auto slang::netlist::NetlistQuery::sensitivity </td>
           <td>(</td>
-          <td class="paramtype">std::string_view</td>          <td class="paramname"><span class="paramname"><em>name</em></span>, </td>
+          <td class="paramtype"><a class="el" href="structslang_1_1netlist_1_1NodeSpec.html">NodeSpec</a> const &amp;</td>          <td class="paramname"><span class="paramname"><em>spec</em></span>, </td>
         </tr>
         <tr>
           <td class="paramkey"></td>
@@ -378,8 +408,8 @@ Public Member Functions</h2></td></tr>
   </tr>
 </table>
 </div><div class="memdoc">
-<p>Clocks and resets gating the nodes matching the glob <code class="param">name</code>.</p>
-<p>One name can resolve to several nodes, such as a register and the output port it drives, so their sensitivity is combined. </p>
+
+<p>Clocks and resets gating <code class="param">spec</code>. </p>
 
 </div>
 </div>

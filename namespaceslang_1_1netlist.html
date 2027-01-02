@@ -592,7 +592,7 @@ template&lt;typename... T&gt; </div>
   </tr>
 </table>
 </div><div class="memdoc">
-<p>Return true if <code class="param">path</code> is <code class="param">scope</code> itself or a descendant of it, treating <span class="tt">.</span> as the hierarchy separator. So <span class="tt">top.cpu</span> contains <span class="tt">top.cpu</span> and <span class="tt">top.cpu.alu.x</span>, but not <span class="tt">top.cpu2</span>. Matching is literal; use wildcardMatch for glob patterns. </p>
+<p>Return true if <code class="param">path</code> is, or is a descendant of, a path matching the glob <code class="param">scope</code>, treating <span class="tt">.</span> as the hierarchy separator. So <span class="tt">top.cpu</span> contains <span class="tt">top.cpu</span> and <span class="tt">top.cpu.alu.x</span>, but not <span class="tt">top.cpu2</span>, and <span class="tt">top.cpu*</span> also contains <span class="tt">top.cpu2.x</span>. </p>
 
 </div>
 </div>
