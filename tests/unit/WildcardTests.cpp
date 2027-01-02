@@ -127,3 +127,22 @@ TEST_CASE("pathInScope subtree matching", "[Wildcard]") {
   // A shorter path can never contain a longer scope.
   CHECK_FALSE(pathInScope("top.c", "top.cpu"));
 }
+
+TEST_CASE("pathInScope glob scopes", "[Wildcard]") {
+  // A glob scope contains the subtrees of every path it matches.
+  CHECK(pathInScope("top.cpu0", "top.cpu*"));
+  CHECK(pathInScope("top.cpu1.alu.x", "top.cpu*"));
+  CHECK_FALSE(pathInScope("top.mem.x", "top.cpu*"));
+
+  // A single-segment wildcard matches one level, and everything below it.
+  CHECK(pathInScope("top.a.b.c", "top.*.b"));
+  CHECK_FALSE(pathInScope("top.a.x.b", "top.*.b"));
+
+  // A recursive wildcard matches at any depth.
+  CHECK(pathInScope("top.a.x.b.c", "top.**.b"));
+  CHECK_FALSE(pathInScope("other.b", "top.**.b"));
+
+  // A trailing separator does not widen the scope.
+  CHECK(pathInScope("top.cpu.x", "top.cpu."));
+  CHECK_FALSE(pathInScope("top.cpu2.x", "top.cpu."));
+}

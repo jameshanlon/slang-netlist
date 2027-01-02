@@ -291,24 +291,24 @@ auto main(int argc, char **argv) -> int {
                      "Specify a start point from which to trace a path. Used "
                      "alone (without --to), reports the combinational fan-out "
                      "cone from the node.",
-                     "<name>");
+                     "<name[bit-range]>");
 
   std::optional<std::string> toPointName;
   driver.cmdLine.add("--to", toPointName,
                      "Specify a finish point to trace a path to. Used alone "
                      "(without --from), reports the combinational fan-in cone "
                      "to the node.",
-                     "<name>");
+                     "<name[bit-range]>");
 
   std::optional<std::string> fanOutName;
   driver.cmdLine.add("--fan-out", fanOutName,
                      "Report the combinational fan-out cone from a named node",
-                     "<name>");
+                     "<name[bit-range]>");
 
   std::optional<std::string> fanInName;
   driver.cmdLine.add("--fan-in", fanInName,
                      "Report the combinational fan-in cone to a named node",
-                     "<name>");
+                     "<name[bit-range]>");
 
   std::optional<std::string> sensitivityName;
   driver.cmdLine.add(
@@ -316,7 +316,7 @@ auto main(int argc, char **argv) -> int {
       "Report the clocks/resets gating a named node. For a register the "
       "node's own clocking edges are listed; otherwise the union over every "
       "register in its combinational fan-out.",
-      "<name>");
+      "<name[bit-range]>");
 
   std::optional<std::string> constantDriversName;
   driver.cmdLine.add(
@@ -325,7 +325,7 @@ auto main(int argc, char **argv) -> int {
       "combinational fan-in bottoms out only at literals (i.e. the node is "
       "tied off). Prints nothing driving it if any register or external "
       "input reaches the node.",
-      "<name>");
+      "<name[bit-range]>");
 
   std::optional<std::string> driversName;
   driver.cmdLine.add(
@@ -359,11 +359,12 @@ auto main(int argc, char **argv) -> int {
   driver.cmdLine.add(
       "--scope", scopeFilters,
       "Restrict the node-listing query commands (--report-registers, --find, "
-      "--find-regex, --fan-out, --fan-in, --sensitivity) to a hierarchical "
-      "subtree. A node passes if its path is the scope or a descendant of it "
-      "(so `top.cpu` matches `top.cpu.alu.x` but not `top.cpu2`). Literal "
-      "paths only; use --name for globs. May be repeated.",
-      "<path>");
+      "--find-regex, --fan-out, --fan-in, --sensitivity) to hierarchical "
+      "subtrees. A node passes if its path is, or is below, a path matching "
+      "the scope, which is a literal path or a glob with the syntax of "
+      "--find (so `top.cpu` matches `top.cpu.alu.x` but not `top.cpu2`, and "
+      "`top.cpu*` matches both). May be repeated.",
+      "<pattern>");
 
   std::vector<std::string> nameFilters;
   driver.cmdLine.add(
@@ -416,6 +417,33 @@ auto main(int argc, char **argv) -> int {
 
   auto outputFormat = selectOutputFormat(format);
   if (!outputFormat) {
+    return 1;
+  }
+
+  // A lone --from/--to endpoint means "the reachable cone", which is exactly
+  // the combinational fan-out/fan-in from that node. Alias it onto the
+  // corresponding cone selector so every downstream handler (tabular output
+  // and scoped --netlist-dot) treats them uniformly. When both endpoints are
+  // given, path-finding takes over instead; an explicit --fan-out/--fan-in
+  // always wins.
+  if (fromPointName && !toPointName && !fanOutName) {
+    fanOutName = fromPointName;
+  } else if (toPointName && !fromPointName && !fanInName) {
+    fanInName = toPointName;
+  }
+
+  // The filters narrow the rows of a listing query, so they are an error with
+  // any other command. This follows the order the commands are dispatched in.
+  bool const listingQuery =
+      !saveNetlistFile && (reportRegisters == true ||
+                           (combLoops != true && !netlistDotFile &&
+                            (findPattern || findRegexPattern || fanOutName ||
+                             fanInName || sensitivityName)));
+  if ((!scopeFilters.empty() || !nameFilters.empty()) && !listingQuery) {
+    fmt::print(stderr,
+               "error: --scope and --name apply only to --report-registers, "
+               "--find, --find-regex, --fan-out, --fan-in and "
+               "--sensitivity\n");
     return 1;
   }
 
@@ -668,19 +696,34 @@ auto main(int argc, char **argv) -> int {
       return 0;
     }
 
-    // A lone --from/--to endpoint means "the reachable cone", which is exactly
-    // the combinational fan-out/fan-in from that node. Alias it onto the
-    // corresponding cone selector so every downstream handler (tabular output
-    // and scoped --netlist-dot) treats them uniformly. When both endpoints are
-    // given, path-finding takes over instead; an explicit --fan-out/--fan-in
-    // always wins.
-    if (fromPointName && !toPointName && !fanOutName) {
-      fanOutName = fromPointName;
-    } else if (toPointName && !fromPointName && !fanInName) {
-      fanInName = toPointName;
-    }
-
     NetlistQuery const query(graph);
+
+    // The nodes named by @p name, failing if there are none.
+    auto requireNodes = [&](std::string const &name) {
+      auto nodes = query.resolve(NodeSpec::parse(name));
+      if (nodes.empty()) {
+        SLANG_THROW(
+            std::runtime_error(fmt::format("could not find node: {}", name)));
+      }
+      return nodes;
+    };
+
+    // A path between the --from and --to nodes, trying each node their names
+    // resolve to, failing if there is none.
+    auto requirePath = [&]() -> NetlistPath {
+      auto toPoints = requireNodes(*toPointName);
+      PathFinder pathFinder;
+      for (auto *fromPoint : requireNodes(*fromPointName)) {
+        for (auto *toPoint : toPoints) {
+          auto path = pathFinder.find(*fromPoint, *toPoint);
+          if (!path.empty()) {
+            return path;
+          }
+        }
+      }
+      SLANG_THROW(std::runtime_error(fmt::format(
+          "no path between {} and {}", *fromPointName, *toPointName)));
+    };
 
     if (reportRegisters) {
       emitNodeRows(query.registers(filters));
@@ -709,40 +752,26 @@ auto main(int argc, char **argv) -> int {
     // or path selector, render only that induced subgraph instead of the
     // whole netlist.
     if (netlistDotFile) {
-      auto requireNode = [&](std::string const &name) -> NetlistNode * {
-        auto *node = graph.lookup(name);
-        if (node == nullptr) {
-          SLANG_THROW(
-              std::runtime_error(fmt::format("could not find node: {}", name)));
+      // Add the nodes named by @p name and the cone @p fan of each to scope.
+      auto addCone = [&](std::unordered_set<NetlistNode const *> &scope,
+                         std::string const &name, auto fan) {
+        for (auto *node : requireNodes(name)) {
+          scope.insert(node);
+          for (auto *n : (graph.*fan)(*node)) {
+            scope.insert(n);
+          }
         }
-        return node;
       };
 
       netlist::FormatBuffer buffer;
       if (fanOutName || fanInName || (fromPointName && toPointName)) {
         std::unordered_set<NetlistNode const *> scope;
         if (fanOutName) {
-          auto *node = requireNode(*fanOutName);
-          scope.insert(node);
-          for (auto *n : graph.getCombFanOut(*node)) {
-            scope.insert(n);
-          }
+          addCone(scope, *fanOutName, &NetlistGraph::getCombFanOut);
         } else if (fanInName) {
-          auto *node = requireNode(*fanInName);
-          scope.insert(node);
-          for (auto *n : graph.getCombFanIn(*node)) {
-            scope.insert(n);
-          }
+          addCone(scope, *fanInName, &NetlistGraph::getCombFanIn);
         } else {
-          auto *fromPoint = requireNode(*fromPointName);
-          auto *toPoint = requireNode(*toPointName);
-          PathFinder pathFinder;
-          auto path = pathFinder.find(*fromPoint, *toPoint);
-          if (path.empty()) {
-            SLANG_THROW(std::runtime_error(fmt::format(
-                "no path between {} and {}", *fromPointName, *toPointName)));
-          }
-          for (auto const *n : path) {
+          for (auto const *n : requirePath()) {
             scope.insert(n);
           }
         }
@@ -766,22 +795,25 @@ auto main(int argc, char **argv) -> int {
 
     // Report combinational fan-out from a named node.
     if (fanOutName.has_value()) {
-      emitNodeRows(require(query.fanOut(*fanOutName, filters), *fanOutName));
+      emitNodeRows(require(query.fanOut(NodeSpec::parse(*fanOutName), filters),
+                           *fanOutName));
       printStats();
       return 0;
     }
 
     // Report combinational fan-in to a named node.
     if (fanInName.has_value()) {
-      emitNodeRows(require(query.fanIn(*fanInName, filters), *fanInName));
+      emitNodeRows(require(query.fanIn(NodeSpec::parse(*fanInName), filters),
+                           *fanInName));
       printStats();
       return 0;
     }
 
     // Report the clocks/resets gating a named node.
     if (sensitivityName.has_value()) {
-      auto rows = require(query.sensitivity(*sensitivityName, filters),
-                          *sensitivityName);
+      auto rows =
+          require(query.sensitivity(NodeSpec::parse(*sensitivityName), filters),
+                  *sensitivityName);
       auto table = Utilities::Table{};
       for (auto &row : rows) {
         table.push_back(Utilities::Row{std::move(row.name),
@@ -795,8 +827,9 @@ auto main(int argc, char **argv) -> int {
 
     // Report the constant values driving a named node.
     if (constantDriversName.has_value()) {
-      auto rows = require(query.constantDrivers(*constantDriversName),
-                          *constantDriversName);
+      auto rows =
+          require(query.constantDrivers(NodeSpec::parse(*constantDriversName)),
+                  *constantDriversName);
       auto table = Utilities::Table{};
       for (auto &row : rows) {
         table.push_back(
@@ -824,34 +857,11 @@ auto main(int argc, char **argv) -> int {
 
     // Find a point-to-point path in the netlist.
     if (fromPointName.has_value() && toPointName.has_value()) {
-      auto *fromPoint = graph.lookup(*fromPointName);
-      if (fromPoint == nullptr) {
-        SLANG_THROW(std::runtime_error(
-            fmt::format("could not find start point: {}", *fromPointName)));
-      }
-      auto *toPoint = graph.lookup(*toPointName);
-      if (toPoint == nullptr) {
-        SLANG_THROW(std::runtime_error(
-            fmt::format("could not find finish point: {}", *toPointName)));
-      }
-
-      DEBUG_PRINT("Searching for path between: {} and {}\n", *fromPointName,
-                  *toPointName);
-
-      // Search for the path.
-      PathFinder pathFinder;
-      auto path = pathFinder.find(*fromPoint, *toPoint);
-
-      if (!path.empty()) {
-        auto result = reportPath(graph.fileTable, diagnostics.get(), path);
-        OS::print(fmt::format("{}\n", result));
-        printStats();
-        return 0;
-      }
-
-      // No path found.
-      SLANG_THROW(std::runtime_error(fmt::format(
-          "no path between {} and {}", *fromPointName, *toPointName)));
+      auto result =
+          reportPath(graph.fileTable, diagnostics.get(), requirePath());
+      OS::print(fmt::format("{}\n", result));
+      printStats();
+      return 0;
     }
 
     // If we reach here, no action was specified.

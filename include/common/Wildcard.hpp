@@ -1,5 +1,6 @@
 #pragma once
 
+#include <string>
 #include <string_view>
 
 namespace slang::netlist {
@@ -154,15 +155,15 @@ inline auto wildcardMatch(const char *text, const char *pattern) -> bool {
   return *text == '\0';
 }
 
-/// Return true if @p path is @p scope itself or a descendant of it, treating
-/// `.` as the hierarchy separator. So `top.cpu` contains `top.cpu` and
-/// `top.cpu.alu.x`, but not `top.cpu2`. Matching is literal; use
-/// wildcardMatch for glob patterns.
+/// Return true if @p path is, or is a descendant of, a path matching the glob
+/// @p scope, treating `.` as the hierarchy separator. So `top.cpu` contains
+/// `top.cpu` and `top.cpu.alu.x`, but not `top.cpu2`, and `top.cpu*` also
+/// contains `top.cpu2.x`.
 inline auto pathInScope(std::string_view path, std::string_view scope) -> bool {
-  if (path.size() < scope.size() || path.substr(0, scope.size()) != scope) {
-    return false;
-  }
-  return path.size() == scope.size() || path[scope.size()] == '.';
+  // A trailing `.**` matches the empty string or any `.`-led suffix.
+  std::string const pattern =
+      std::string(scope) + (scope.ends_with('.') ? "**" : ".**");
+  return wildcardMatch(std::string(path).c_str(), pattern.c_str());
 }
 
 } // namespace slang::netlist

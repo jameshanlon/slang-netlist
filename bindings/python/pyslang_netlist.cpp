@@ -3,6 +3,7 @@
 #include <nanobind/stl/optional.h>
 #include <nanobind/stl/string.h>
 #include <nanobind/stl/string_view.h>
+#include <nanobind/stl/variant.h>
 #include <nanobind/stl/vector.h>
 
 #include "PyAnalysisManager.h"
@@ -20,6 +21,7 @@
 #include "netlist/VisitAll.hpp"
 
 #include <string>
+#include <variant>
 #include <vector>
 
 using namespace slang;
@@ -92,6 +94,16 @@ auto toRowList(netlist::NetlistQuery const &query,
     return nb::none();
   }
   return toRowList(query, std::move(*rows));
+}
+
+/// A single-node query argument: a `name[range]` string or a NodeSpec.
+using SpecArg = std::variant<std::string, netlist::NodeSpec>;
+
+auto toSpec(SpecArg const &arg) -> netlist::NodeSpec {
+  if (auto const *text = std::get_if<std::string>(&arg)) {
+    return netlist::NodeSpec::parse(*text);
+  }
+  return std::get<netlist::NodeSpec>(arg);
 }
 
 } // namespace
@@ -458,10 +470,11 @@ NB_MODULE(pyslang_netlist, m) {
           nb::arg("scopes") = std::vector<std::string>{},
           nb::arg("names") = std::vector<std::string>{},
           "Filters restricting a listing query by hierarchical path. A path "
-          "passes if it is in or below one of the `scopes` and matches one "
-          "of the `names` globs. An empty list places no restriction.")
+          "passes if it is in or below a path matching one of the `scopes` "
+          "globs, and matches one of the `names` globs. An empty list places "
+          "no restriction.")
       .def_rw("scopes", &netlist::QueryFilters::scopes,
-              "Literal hierarchical paths whose subtrees are kept.")
+              "Glob patterns, or literal paths, whose subtrees are kept.")
       .def_rw("names", &netlist::QueryFilters::names,
               "Glob patterns, with the same syntax as `find_nodes`.")
       .def("matches", &netlist::QueryFilters::matches, nb::arg("path"),
@@ -511,8 +524,11 @@ NB_MODULE(pyslang_netlist, m) {
 
   nb::class_<netlist::NetlistQuery>(
       m, "NetlistQuery",
-      "Queries over a netlist that return structured rows. Single-node "
-      "queries return None if the named node does not exist.")
+      "Queries over a netlist that return structured rows. A single-node "
+      "query takes an exact path with an optional bit range, as a "
+      "`name[hi:lo]` string or a `NodeSpec`, and combines its results over "
+      "every node with that path whose bits overlap the range. It returns "
+      "None if there is no such node.")
       .def(nb::init<netlist::NetlistGraph const &>(), nb::arg("graph"),
            nb::keep_alive<1, 2>())
       .def(
@@ -543,46 +559,45 @@ NB_MODULE(pyslang_netlist, m) {
           "Named nodes whose path matches the regex `pattern`.")
       .def(
           "fan_out",
-          [](netlist::NetlistQuery const &self, std::string_view name,
+          [](netlist::NetlistQuery const &self, SpecArg const &name,
              netlist::QueryFilters const &filters) {
-            return toRowList(self, self.fanOut(name, filters));
+            return toRowList(self, self.fanOut(toSpec(name), filters));
           },
           nb::arg("name"), nb::kw_only(),
           nb::arg("filters") = netlist::QueryFilters{},
-          "Named nodes in the combinational fan-out of the node `name`.")
+          "Named nodes in the combinational fan-out of `name`.")
       .def(
           "fan_in",
-          [](netlist::NetlistQuery const &self, std::string_view name,
+          [](netlist::NetlistQuery const &self, SpecArg const &name,
              netlist::QueryFilters const &filters) {
-            return toRowList(self, self.fanIn(name, filters));
+            return toRowList(self, self.fanIn(toSpec(name), filters));
           },
           nb::arg("name"), nb::kw_only(),
           nb::arg("filters") = netlist::QueryFilters{},
-          "Named nodes in the combinational fan-in of the node `name`.")
+          "Named nodes in the combinational fan-in of `name`.")
       .def(
           "sensitivity",
-          [](netlist::NetlistQuery const &self, std::string_view name,
+          [](netlist::NetlistQuery const &self, SpecArg const &name,
              netlist::QueryFilters const &filters) {
-            return toRowList(self, self.sensitivity(name, filters));
+            return toRowList(self, self.sensitivity(toSpec(name), filters));
           },
           nb::arg("name"), nb::kw_only(),
           nb::arg("filters") = netlist::QueryFilters{},
-          "Clocks and resets gating the nodes matching the glob `name`. One "
-          "name can resolve to several nodes, such as a register and the "
-          "output port it drives, so their sensitivity is combined.")
+          "Clocks and resets gating `name`.")
       .def(
           "constant_drivers",
-          [](netlist::NetlistQuery const &self, std::string_view name) {
-            return toRowList(self, self.constantDrivers(name));
+          [](netlist::NetlistQuery const &self, SpecArg const &name) {
+            return toRowList(self, self.constantDrivers(toSpec(name)));
           },
           nb::arg("name"),
-          "Constants driving the node `name`, if it is tied off.")
+          "Constants driving `name`, if every node it resolves to is tied "
+          "off.")
       .def(
           "drivers",
-          [](netlist::NetlistQuery const &self, netlist::NodeSpec const &spec) {
-            return toRowList(self, self.drivers(spec));
+          [](netlist::NetlistQuery const &self, SpecArg const &spec) {
+            return toRowList(self, self.drivers(toSpec(spec)));
           },
           nb::arg("spec"),
-          "Per-bit drivers of a signal, over its whole width unless the "
-          "`NodeSpec` gives a range.");
+          "Per-bit drivers of a signal, over its whole width unless `spec` "
+          "gives a range.");
 }
