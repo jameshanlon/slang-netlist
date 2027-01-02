@@ -28,12 +28,13 @@ namespace {
 
 /// Attributes an edge must share with another to be mergeable with it.
 auto edgeGroupKey(NetlistEdge const *edge) {
-  return std::tuple(&edge->getTargetNode(), edge->symbol, edge->edgeKind);
+  return std::tuple(&edge->getTargetNode(), edge->getSymbol(),
+                    edge->getEdgeKind());
 }
 
 /// Orders edges so that mergeable ones form a contiguous ascending run.
 auto edgeMergeKey(NetlistEdge const *edge) {
-  return std::tuple_cat(edgeGroupKey(edge), edge->bounds.toPair());
+  return std::tuple_cat(edgeGroupKey(edge), edge->getBounds().toPair());
 }
 
 } // namespace
@@ -75,11 +76,17 @@ auto NetlistGraph::addDependency(NetlistNode &source, NetlistNode &target,
         edge.bounds = edge.bounds.unionWith(bounds);
         return true;
       },
-      [&](NetlistEdge &edge) {
-        edge.symbol = symbol;
-        edge.bounds = bounds;
-        edge.edgeKind = edgeKind;
-      });
+      [&](NetlistEdge &edge) { edge.annotate(symbol, bounds, edgeKind); });
+}
+
+auto NetlistGraph::replayEdge(NetlistNode &source, NetlistNode &target,
+                              SymbolReference const *symbol,
+                              DriverBitRange bounds, ast::EdgeKind edgeKind,
+                              bool disabled) -> NetlistEdge & {
+  auto &edge = source.addEdge(target);
+  edge.annotate(symbol, bounds, edgeKind);
+  edge.disabled = disabled;
+  return edge;
 }
 
 void NetlistGraph::mergeParallelEdges() {
@@ -246,13 +253,13 @@ namespace {
 
 struct CombFanPredicate {
   bool operator()(const NetlistEdge &edge) const {
-    return !edge.disabled && edge.getTargetNode().kind != NodeKind::State;
+    return !edge.isDisabled() && edge.getTargetNode().kind != NodeKind::State;
   }
 };
 
 struct CombFanBackwardPredicate {
   bool operator()(const NetlistEdge &edge) const {
-    return !edge.disabled && edge.getSourceNode().kind != NodeKind::State;
+    return !edge.isDisabled() && edge.getSourceNode().kind != NodeKind::State;
   }
 };
 

@@ -56,6 +56,8 @@ protected:
 /// Edges are owned by their source node via std::unique_ptr in @c outEdges.
 /// The target node stores a raw pointer in @c inEdges; lifetime is bounded
 /// by the source's outEdges entry.
+template <class NodeType, class EdgeType> class DirectedGraph;
+
 template <class NodeType, class EdgeType> class Node {
 public:
   using OutEdgePtrType = std::unique_ptr<EdgeType>;
@@ -125,65 +127,6 @@ public:
   auto findEdgeTo(const NodeType &targetNode) const -> const_iterator {
     return std::ranges::find_if(outEdges, [&](OutEdgePtrType const &e) {
       return &e->getTargetNode() == &targetNode;
-    });
-  }
-
-  /// Add a new edge between this node and a target node, even if one
-  /// already exists (creating a parallel edge).
-  ///
-  /// Thread safety: safe to call concurrently, including between the same
-  /// pair of nodes in both directions.
-  auto addEdge(NodeType &targetNode) -> EdgeType & {
-    return withEndpointsLocked(targetNode, [&] {
-      parallelOutEdges = true;
-      return appendEdge(targetNode);
-    });
-  }
-
-  /// Return the edge from this node to a target node, adding one if none
-  /// exists yet. Where parallel edges exist the first is returned, so the
-  /// others are invisible here.
-  ///
-  /// The returned edge may already be annotated by an earlier caller, and
-  /// anything written to it replaces that annotation. Use @c addEdge when
-  /// the new relation needs an edge of its own.
-  ///
-  /// O(1) amortized: outEdgeIndex memoizes the first edge to each target,
-  /// avoiding the linear outEdges scan that becomes quadratic on
-  /// high-fan-out nodes (e.g. shared clocks driving every instance after
-  /// non-canonical-instance resolution). The index is allocated lazily
-  /// once @c outEdges grows past @c outEdgeIndexThreshold; below that, a
-  /// linear scan over the few outEdges is faster and avoids the map's
-  /// empty-control-byte overhead per node.
-  ///
-  /// Thread safety: safe to call concurrently, including between the same
-  /// pair of nodes in both directions.
-  auto getOrAddEdge(NodeType &targetNode) -> EdgeType & {
-    return reuseOrAddEdge(
-        targetNode, [](EdgeType const &) { return true; }, [](EdgeType &) {});
-  }
-
-  /// Return the first edge from this node to @p targetNode if @p reuse
-  /// accepts it, and otherwise append a new edge and pass it to @p init.
-  /// Both callbacks run with the edge mutexes of both endpoints held, so
-  /// they may read and write the edge's attributes.
-  ///
-  /// Thread safety: safe to call concurrently, including between the same
-  /// pair of nodes in both directions.
-  template <typename Reuse, typename Init>
-  auto reuseOrAddEdge(NodeType &targetNode, Reuse reuse, Init init)
-      -> EdgeType & {
-    return withEndpointsLocked(targetNode, [&] {
-      auto *existing = lookupOutEdge(targetNode);
-      if (existing != nullptr && reuse(*existing)) {
-        return existing;
-      }
-      if (existing != nullptr) {
-        parallelOutEdges = true;
-      }
-      auto *edge = appendEdge(targetNode);
-      init(*edge);
-      return edge;
     });
   }
 
@@ -294,6 +237,69 @@ public:
   auto outDegree() const -> size_t { return outEdges.size(); }
 
 protected:
+  friend class DirectedGraph<NodeType, EdgeType>;
+
+  // Adding edges is left to the derived node and graph types, which decide
+  // when an edge may be reused.
+  /// Add a new edge between this node and a target node, even if one
+  /// already exists (creating a parallel edge).
+  ///
+  /// Thread safety: safe to call concurrently, including between the same
+  /// pair of nodes in both directions.
+  auto addEdge(NodeType &targetNode) -> EdgeType & {
+    return withEndpointsLocked(targetNode, [&] {
+      parallelOutEdges = true;
+      return appendEdge(targetNode);
+    });
+  }
+
+  /// Return the edge from this node to a target node, adding one if none
+  /// exists yet. Where parallel edges exist the first is returned, so the
+  /// others are invisible here.
+  ///
+  /// The returned edge may already be annotated by an earlier caller, and
+  /// anything written to it replaces that annotation. Use @c addEdge when
+  /// the new relation needs an edge of its own.
+  ///
+  /// O(1) amortized: outEdgeIndex memoizes the first edge to each target,
+  /// avoiding the linear outEdges scan that becomes quadratic on
+  /// high-fan-out nodes (e.g. shared clocks driving every instance after
+  /// non-canonical-instance resolution). The index is allocated lazily
+  /// once @c outEdges grows past @c outEdgeIndexThreshold; below that, a
+  /// linear scan over the few outEdges is faster and avoids the map's
+  /// empty-control-byte overhead per node.
+  ///
+  /// Thread safety: safe to call concurrently, including between the same
+  /// pair of nodes in both directions.
+  auto getOrAddEdge(NodeType &targetNode) -> EdgeType & {
+    return reuseOrAddEdge(
+        targetNode, [](EdgeType const &) { return true; }, [](EdgeType &) {});
+  }
+
+  /// Return the first edge from this node to @p targetNode if @p reuse
+  /// accepts it, and otherwise append a new edge and pass it to @p init.
+  /// Both callbacks run with the edge mutexes of both endpoints held, so
+  /// they may read and write the edge's attributes.
+  ///
+  /// Thread safety: safe to call concurrently, including between the same
+  /// pair of nodes in both directions.
+  template <typename Reuse, typename Init>
+  auto reuseOrAddEdge(NodeType &targetNode, Reuse reuse, Init init)
+      -> EdgeType & {
+    return withEndpointsLocked(targetNode, [&] {
+      auto *existing = lookupOutEdge(targetNode);
+      if (existing != nullptr && reuse(*existing)) {
+        return existing;
+      }
+      if (existing != nullptr) {
+        parallelOutEdges = true;
+      }
+      auto *edge = appendEdge(targetNode);
+      init(*edge);
+      return edge;
+    });
+  }
+
   /// Per-node mutex protecting inEdges and outEdges. Adding an edge needs
   /// both endpoints' mutexes, which are always acquired together rather
   /// than in a fixed source-then-target order.
@@ -484,22 +490,6 @@ public:
     return true;
   }
 
-  /// Return the edge between two existing nodes in the graph, adding one if
-  /// none exists yet. See @c Node::getOrAddEdge.
-  auto getOrAddEdge(NodeType &sourceNode, NodeType &targetNode) -> EdgeType & {
-    assert(findNode(sourceNode) < nodes.size() && "Source node does not exist");
-    assert(findNode(targetNode) < nodes.size() && "Target node does not exist");
-    return sourceNode.getOrAddEdge(targetNode);
-  }
-
-  /// Add a new edge between two existing nodes, even if one already exists
-  /// (creating a parallel edge).
-  auto addEdge(NodeType &sourceNode, NodeType &targetNode) -> EdgeType & {
-    assert(findNode(sourceNode) < nodes.size() && "Source node does not exist");
-    assert(findNode(targetNode) < nodes.size() && "Target node does not exist");
-    return sourceNode.addEdge(targetNode);
-  }
-
   /// Remove an edge between the two specified vertices. Return true if the
   /// edge exists and was removed, and false if it didn't exist.
   auto removeEdge(NodeType &sourceNode, NodeType &targetNode) -> bool {
@@ -533,6 +523,22 @@ public:
   }
 
 protected:
+  /// Return the edge between two existing nodes in the graph, adding one if
+  /// none exists yet. See @c Node::getOrAddEdge.
+  auto getOrAddEdge(NodeType &sourceNode, NodeType &targetNode) -> EdgeType & {
+    assert(findNode(sourceNode) < nodes.size() && "Source node does not exist");
+    assert(findNode(targetNode) < nodes.size() && "Target node does not exist");
+    return sourceNode.getOrAddEdge(targetNode);
+  }
+
+  /// Add a new edge between two existing nodes, even if one already exists
+  /// (creating a parallel edge).
+  auto addEdge(NodeType &sourceNode, NodeType &targetNode) -> EdgeType & {
+    assert(findNode(sourceNode) < nodes.size() && "Source node does not exist");
+    assert(findNode(targetNode) < nodes.size() && "Target node does not exist");
+    return sourceNode.addEdge(targetNode);
+  }
+
   /// Mutex protecting the nodes vector. Only addNode() acquires this;
   /// iteration and read-only access are safe after build() completes.
   mutable std::mutex nodesMutex;

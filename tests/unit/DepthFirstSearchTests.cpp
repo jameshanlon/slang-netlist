@@ -22,6 +22,12 @@ struct TestEdge : public DirectedEdge<TestNode, TestEdge> {
       : DirectedEdge(sourceNode, targetNode) {}
 };
 
+/// Exposes edge insertion, which the graph leaves to derived types.
+struct TestGraph : public DirectedGraph<TestNode, TestEdge> {
+  using DirectedGraph::addEdge;
+  using DirectedGraph::getOrAddEdge;
+};
+
 struct TestVisitor {
   std::vector<TestNode *> nodes;
   std::vector<TestEdge *> edges;
@@ -45,7 +51,7 @@ struct EdgesToOnlyEvenNodes {
 TEST_CASE("DFS visits all nodes in a ring, starting from each node",
           "[DepthFirstSearch]") {
   for (size_t start = 0; start < 5; ++start) {
-    DirectedGraph<TestNode, TestEdge> graph;
+    TestGraph graph;
     std::vector<TestNode *> nodes;
     nodes.reserve(5);
     for (size_t i = 0; i < 5; ++i) {
@@ -68,7 +74,7 @@ TEST_CASE("DFS visits all nodes in a ring, starting from each node",
 
 TEST_CASE("DFS visits all nodes in a tree, order is pre-order",
           "[DepthFirstSearch]") {
-  DirectedGraph<TestNode, TestEdge> graph;
+  TestGraph graph;
   auto &n0 = graph.addNode(std::make_unique<TestNode>(0));
   auto &n1 = graph.addNode(std::make_unique<TestNode>(1));
   auto &n2 = graph.addNode(std::make_unique<TestNode>(2));
@@ -95,7 +101,7 @@ TEST_CASE("DFS visits all nodes in a tree, order is pre-order",
 }
 
 TEST_CASE("DFS with edge predicate skips odd nodes", "[DepthFirstSearch]") {
-  DirectedGraph<TestNode, TestEdge> graph;
+  TestGraph graph;
   auto &n0 = graph.addNode(std::make_unique<TestNode>(0));
   auto &n1 = graph.addNode(std::make_unique<TestNode>(1));
   auto &n2 = graph.addNode(std::make_unique<TestNode>(2));
@@ -118,7 +124,7 @@ TEST_CASE("DFS with edge predicate skips odd nodes", "[DepthFirstSearch]") {
 }
 
 TEST_CASE("DFS on single node graph", "[DepthFirstSearch]") {
-  DirectedGraph<TestNode, TestEdge> graph;
+  TestGraph graph;
   auto &n0 = graph.addNode(std::make_unique<TestNode>(0));
   TestVisitor visitor;
   const DepthFirstSearch<TestNode, TestEdge, TestVisitor> dfs(visitor, n0);
@@ -129,7 +135,7 @@ TEST_CASE("DFS on single node graph", "[DepthFirstSearch]") {
 
 TEST_CASE("DFS on disconnected graph only visits reachable nodes",
           "[DepthFirstSearch]") {
-  DirectedGraph<TestNode, TestEdge> graph;
+  TestGraph graph;
   auto &n0 = graph.addNode(std::make_unique<TestNode>(0));
   auto &n1 = graph.addNode(std::make_unique<TestNode>(1));
   auto &n2 = graph.addNode(std::make_unique<TestNode>(2));
@@ -148,7 +154,7 @@ TEST_CASE("DFS on disconnected graph only visits reachable nodes",
 }
 
 TEST_CASE("DFS with cycles does not revisit nodes", "[DepthFirstSearch]") {
-  DirectedGraph<TestNode, TestEdge> graph;
+  TestGraph graph;
   auto &n0 = graph.addNode(std::make_unique<TestNode>(0));
   auto &n1 = graph.addNode(std::make_unique<TestNode>(1));
   auto &n2 = graph.addNode(std::make_unique<TestNode>(2));
@@ -165,7 +171,7 @@ TEST_CASE("DFS with cycles does not revisit nodes", "[DepthFirstSearch]") {
 
 TEST_CASE("Backward DFS visits predecessors in a chain", "[DepthFirstSearch]") {
   // n0 -> n1 -> n2 -> n3; backward from n3 should visit all.
-  DirectedGraph<TestNode, TestEdge> graph;
+  TestGraph graph;
   auto &n0 = graph.addNode(std::make_unique<TestNode>(0));
   auto &n1 = graph.addNode(std::make_unique<TestNode>(1));
   auto &n2 = graph.addNode(std::make_unique<TestNode>(2));
@@ -190,7 +196,7 @@ TEST_CASE("Backward DFS only visits reachable predecessors",
           "[DepthFirstSearch]") {
   // n0 -> n1, n2 -> n1; backward from n1 should visit n0, n1, n2.
   // n3 is disconnected and should not be visited.
-  DirectedGraph<TestNode, TestEdge> graph;
+  TestGraph graph;
   auto &n0 = graph.addNode(std::make_unique<TestNode>(0));
   auto &n1 = graph.addNode(std::make_unique<TestNode>(1));
   auto &n2 = graph.addNode(std::make_unique<TestNode>(2));
@@ -213,7 +219,7 @@ TEST_CASE("Backward DFS only visits reachable predecessors",
 TEST_CASE("Backward DFS with edge predicate", "[DepthFirstSearch]") {
   // n0(even) -> n1(odd) -> n2(even); backward from n2 with even-only
   // predicate should stop at n1 (odd), visiting only n2.
-  DirectedGraph<TestNode, TestEdge> graph;
+  TestGraph graph;
   auto &n0 = graph.addNode(std::make_unique<TestNode>(0));
   auto &n1 = graph.addNode(std::make_unique<TestNode>(1));
   auto &n2 = graph.addNode(std::make_unique<TestNode>(2));

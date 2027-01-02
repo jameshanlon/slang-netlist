@@ -434,9 +434,9 @@ endmodule
   for (auto const &node : test.graph) {
     for (auto const &edge : node->getOutEdges()) {
       if (edge->getTargetNode().kind == NodeKind::State &&
-          edge->symbol != nullptr &&
-          edge->symbol->hierarchicalPath == "m.clk") {
-        kinds.insert(edge->edgeKind);
+          edge->getSymbol() != nullptr &&
+          edge->getSymbol()->hierarchicalPath == "m.clk") {
+        kinds.insert(edge->getEdgeKind());
       }
     }
   }

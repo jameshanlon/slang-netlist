@@ -91,8 +91,9 @@ endmodule
   std::string disabledEdgeLabel;
   for (auto &node : test.graph) {
     for (auto &edge : node->getOutEdges()) {
-      if (edge->symbol != nullptr && !edge->symbol->empty()) {
-        disabledEdgeLabel = edge->symbol->name + toString(edge->bounds);
+      if (edge->getSymbol() != nullptr && !edge->getSymbol()->empty()) {
+        disabledEdgeLabel =
+            edge->getSymbol()->name + toString(edge->getBounds());
         edge->disable();
         foundEdge = true;
         break;

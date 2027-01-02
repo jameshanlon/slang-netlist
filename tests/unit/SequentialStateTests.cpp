@@ -246,7 +246,7 @@ auto sensitivityEdges(NetlistGraph const &graph, std::string_view driverPath,
       if (!targetPath || *targetPath != stateName) {
         continue;
       }
-      if (edge->edgeKind == kind) {
+      if (edge->getEdgeKind() == kind) {
         result.push_back(edge.get());
       }
     }
@@ -323,7 +323,7 @@ endmodule
       continue;
     }
     for (auto const &edge : node->getInEdges()) {
-      if (edge->edgeKind == ast::EdgeKind::PosEdge) {
+      if (edge->getEdgeKind() == ast::EdgeKind::PosEdge) {
         posEdgeIntoState++;
       }
     }
@@ -446,7 +446,7 @@ endmodule
   for (auto const &node : test.graph) {
     CHECK(node->kind != NodeKind::State);
     for (auto const &edge : node->getOutEdges()) {
-      CHECK(edge->edgeKind == ast::EdgeKind::None);
+      CHECK(edge->getEdgeKind() == ast::EdgeKind::None);
     }
   }
   CHECK(test.pathExists("m.x", "m.z"));
@@ -514,8 +514,8 @@ endmodule
   auto edges =
       sensitivityEdges(test.graph, "m.clks", "m.b", ast::EdgeKind::PosEdge);
   REQUIRE(edges.size() == 1);
-  CHECK(edges[0]->bounds.lower() == 1);
-  CHECK(edges[0]->bounds.upper() == 1);
+  CHECK(edges[0]->getBounds().lower() == 1);
+  CHECK(edges[0]->getBounds().upper() == 1);
 }
 
 TEST_CASE("Sensitivity: a struct member clock clocks only its own field",
@@ -531,8 +531,8 @@ endmodule
   auto edges =
       sensitivityEdges(test.graph, "m.s", "m.b", ast::EdgeKind::PosEdge);
   REQUIRE(edges.size() == 1);
-  CHECK(edges[0]->bounds.lower() == 0);
-  CHECK(edges[0]->bounds.upper() == 0);
+  CHECK(edges[0]->getBounds().lower() == 0);
+  CHECK(edges[0]->getBounds().upper() == 0);
 }
 
 TEST_CASE("Sensitivity: an edge on an expression is sequential with no clock",

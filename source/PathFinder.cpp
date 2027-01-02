@@ -34,7 +34,7 @@ private:
 
 struct EdgePredicate {
   EdgePredicate() = default;
-  bool operator()(const NetlistEdge &edge) { return !edge.disabled; }
+  bool operator()(const NetlistEdge &edge) { return !edge.isDisabled(); }
 };
 
 /// Excludes edges targeting State nodes, restricting the search to
@@ -42,7 +42,7 @@ struct EdgePredicate {
 struct CombEdgePredicate {
   CombEdgePredicate() = default;
   bool operator()(const NetlistEdge &edge) {
-    return !edge.disabled && edge.getTargetNode().kind != NodeKind::State;
+    return !edge.isDisabled() && edge.getTargetNode().kind != NodeKind::State;
   }
 };
 

@@ -136,6 +136,9 @@ public:
   }
 
 private:
+  // Adds the edges, choosing when one may be reused.
+  friend class NetlistGraph;
+
   static std::atomic<size_t> nextID;
 };
 

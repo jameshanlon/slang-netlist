@@ -12,7 +12,7 @@ struct CombEdgePredicate {
   CombEdgePredicate() = default;
   bool operator()(const NetlistEdge &edge) {
     // Stop at the sequential boundary: edges into State are register inputs.
-    return !edge.disabled && edge.getTargetNode().kind != NodeKind::State;
+    return !edge.isDisabled() && edge.getTargetNode().kind != NodeKind::State;
   }
 };
 

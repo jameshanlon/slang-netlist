@@ -22,10 +22,16 @@ struct TestEdge : public DirectedEdge<TestNode, TestEdge> {
       : DirectedEdge(sourceNode, targetNode) {}
 };
 
+/// Exposes edge insertion, which the graph leaves to derived types.
+struct TestGraph : public DirectedGraph<TestNode, TestEdge> {
+  using DirectedGraph::addEdge;
+  using DirectedGraph::getOrAddEdge;
+};
+
 } // namespace
 
 TEST_CASE("No cycles in graph", "[CycleDetector]") {
-  DirectedGraph<TestNode, TestEdge> graph;
+  TestGraph graph;
   auto &node0 = graph.addNode(std::make_unique<TestNode>(0));
   auto &node1 = graph.addNode(std::make_unique<TestNode>(1));
   auto &node2 = graph.addNode(std::make_unique<TestNode>(2));
@@ -42,7 +48,7 @@ TEST_CASE("No cycles in graph", "[CycleDetector]") {
 }
 
 TEST_CASE("Single cycle in the graph", "[CycleDetector]") {
-  DirectedGraph<TestNode, TestEdge> graph;
+  TestGraph graph;
   auto &node0 = graph.addNode(std::make_unique<TestNode>(0));
   auto &node1 = graph.addNode(std::make_unique<TestNode>(1));
 
@@ -65,7 +71,7 @@ TEST_CASE("Single cycle in the graph", "[CycleDetector]") {
 }
 
 TEST_CASE("Multiple cycles in the graph", "[CycleDetector]") {
-  DirectedGraph<TestNode, TestEdge> graph;
+  TestGraph graph;
   auto &node0 = graph.addNode(std::make_unique<TestNode>(0));
   auto &node1 = graph.addNode(std::make_unique<TestNode>(1));
   auto &node2 = graph.addNode(std::make_unique<TestNode>(2));
@@ -99,7 +105,7 @@ TEST_CASE("Multiple cycles in the graph", "[CycleDetector]") {
 }
 
 TEST_CASE("Graph with interconnected cycles", "[CycleDetector]") {
-  DirectedGraph<TestNode, TestEdge> graph;
+  TestGraph graph;
   auto &node0 = graph.addNode(std::make_unique<TestNode>(0));
   auto &node1 = graph.addNode(std::make_unique<TestNode>(1));
   auto &node2 = graph.addNode(std::make_unique<TestNode>(2));

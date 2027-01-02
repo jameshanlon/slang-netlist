@@ -87,7 +87,7 @@ endmodule
   auto bitsRead = [&](std::string const &name) {
     std::vector<std::string> bits;
     for (auto const &edge : test.graph.lookup(name)->getOutEdges()) {
-      bits.push_back(toString(edge->bounds));
+      bits.push_back(toString(edge->getBounds()));
     }
     return bits;
   };
@@ -177,9 +177,9 @@ endmodule
     auto portBounds = port->getBounds();
     REQUIRE(portBounds.has_value());
     for (auto const *edge : port->getInEdges()) {
-      if (edge->symbol != nullptr &&
-          edge->symbol->hierarchicalPath == "m.u.o") {
-        CHECK(portBounds->contains(edge->bounds));
+      if (edge->getSymbol() != nullptr &&
+          edge->getSymbol()->hierarchicalPath == "m.u.o") {
+        CHECK(portBounds->contains(edge->getBounds()));
         ++portEdges;
       }
     }

@@ -77,7 +77,7 @@ endmodule
   for (auto &node : test.graph) {
     for (auto &edge : node->getOutEdges()) {
       edge->disable();
-      CHECK(edge->disabled);
+      CHECK(edge->isDisabled());
       foundEdge = true;
       break;
     }
