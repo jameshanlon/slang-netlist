@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 
 ## [Unreleased]
 
+## [v0.15.0]
+
 Library features:
 * Add `NetlistQuery`, which runs the `slang-netlist` queries (registers,
   find, fan-in and fan-out, sensitivity, constant and per-bit drivers) and
