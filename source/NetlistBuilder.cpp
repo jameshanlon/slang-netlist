@@ -332,6 +332,8 @@ void NetlistBuilder::mergeDrivers(DataFlowAnalysis &dfa,
   auto &evalCtx = dfa.getEvalContext();
   auto const &valueDrivers = dfa.getState().valueDrivers;
 
+  // The flow analysis restores any state it moves from before returning.
+  // NOLINTNEXTLINE(clang-analyzer-cplusplus.Move)
   for (uint32_t index = 0; index < valueDrivers.size(); ++index) {
     auto const *symbol = &dfa.slots.getSymbol(index);
     DEBUG_PRINT("Symbol {} at index={}\n", symbol->name, index);
