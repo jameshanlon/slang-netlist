@@ -124,10 +124,10 @@ private:
         if (!included(edge->getTargetNode())) {
           continue;
         }
-        if (edge->getSymbol() != nullptr && !edge->getSymbol()->empty()) {
+        auto const *sym = edge->getSymbol();
+        if (sym != nullptr && !sym->empty()) {
           buffer.format("  N{} -> N{} [label=\"{}{}\"]\n", node->ID,
-                        edge->getTargetNode().ID,
-                        escapeLabel(edge->getSymbol()->name),
+                        edge->getTargetNode().ID, escapeLabel(sym->name),
                         toString(edge->getBounds()));
         } else {
           buffer.format("  N{} -> N{}\n", node->ID, edge->getTargetNode().ID);

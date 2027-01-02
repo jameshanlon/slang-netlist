@@ -8,9 +8,10 @@ using namespace slang::netlist;
 struct TestNode;
 struct TestEdge;
 
-using GraphType = DirectedGraph<TestNode, TestEdge>;
-
 struct TestNode : public Node<TestNode, TestEdge> {
+  using Node::addEdge;
+  using Node::getOrAddEdge;
+
   TestNode() = default;
 };
 
@@ -19,14 +20,20 @@ struct TestEdge : public DirectedEdge<TestNode, TestEdge> {
       : DirectedEdge(sourceNode, targetNode) {}
 };
 
+/// Exposes edge insertion, which the graph leaves to derived types.
+struct TestGraph : public DirectedGraph<TestNode, TestEdge> {
+  using DirectedGraph::addEdge;
+  using DirectedGraph::getOrAddEdge;
+};
+
 TEST_CASE("Empty graph", "[DirectedGraph]") {
-  const GraphType graph;
+  const TestGraph graph;
   CHECK(graph.numNodes() == 0);
   CHECK(graph.numEdges() == 0);
 }
 
 TEST_CASE("Self-loop edge", "[DirectedGraph]") {
-  GraphType graph;
+  TestGraph graph;
   auto &n0 = graph.addNode();
   graph.getOrAddEdge(n0, n0);
   CHECK(graph.outDegree(n0) == 1);
@@ -34,7 +41,7 @@ TEST_CASE("Self-loop edge", "[DirectedGraph]") {
 }
 
 TEST_CASE("Node equality and aliasing", "[DirectedGraph]") {
-  GraphType graph;
+  TestGraph graph;
   auto &n0 = graph.addNode();
   auto &n1 = graph.addNode();
   auto &n0Alias = graph.getNode(graph.findNode(n0));
@@ -43,7 +50,7 @@ TEST_CASE("Node equality and aliasing", "[DirectedGraph]") {
 }
 
 TEST_CASE("Edge equality and uniqueness", "[DirectedGraph]") {
-  GraphType graph;
+  TestGraph graph;
   auto &n0 = graph.addNode();
   auto &n1 = graph.addNode();
   auto &e0a = n0.getOrAddEdge(n1);
@@ -54,7 +61,7 @@ TEST_CASE("Edge equality and uniqueness", "[DirectedGraph]") {
 }
 
 TEST_CASE("Edge inequality", "[DirectedGraph]") {
-  GraphType graph;
+  TestGraph graph;
   auto &n0 = graph.addNode();
   auto &n1 = graph.addNode();
   auto &n2 = graph.addNode();
@@ -64,7 +71,7 @@ TEST_CASE("Edge inequality", "[DirectedGraph]") {
 }
 
 TEST_CASE("Basic connectivity and degrees", "[DirectedGraph]") {
-  GraphType graph;
+  TestGraph graph;
   auto &n0 = graph.addNode();
   auto &n1 = graph.addNode();
   auto &n2 = graph.addNode();
@@ -95,19 +102,19 @@ TEST_CASE("Basic connectivity and degrees", "[DirectedGraph]") {
 }
 
 TEST_CASE("Remove node updates degrees", "[DirectedGraph]") {
-  GraphType graph;
+  TestGraph graph;
   auto &n0 = graph.addNode();
   auto &n1 = graph.addNode();
   graph.addEdge(n0, n1);
   graph.addEdge(n1, n0);
   CHECK(graph.removeNode(n0));
-  CHECK(graph.findNode(n0) == GraphType::null_node);
+  CHECK(graph.findNode(n0) == TestGraph::null_node);
   CHECK(n1.inDegree() == 0);
   CHECK(n1.outDegree() == 0);
 }
 
 TEST_CASE("Remove edge updates degrees", "[DirectedGraph]") {
-  GraphType graph;
+  TestGraph graph;
   auto &n0 = graph.addNode();
   auto &n1 = graph.addNode();
   graph.addEdge(n0, n1);
@@ -119,7 +126,7 @@ TEST_CASE("Remove edge updates degrees", "[DirectedGraph]") {
 }
 
 TEST_CASE("Iteration over nodes and edges", "[DirectedGraph]") {
-  GraphType graph;
+  TestGraph graph;
   auto &n0 = graph.addNode();
   auto &n1 = graph.addNode();
   graph.addEdge(n0, n1);
@@ -141,7 +148,7 @@ TEST_CASE("Iteration over nodes and edges", "[DirectedGraph]") {
 }
 
 TEST_CASE("Clear all edges from node", "[DirectedGraph]") {
-  GraphType graph;
+  TestGraph graph;
   auto &n0 = graph.addNode();
   auto &n1 = graph.addNode();
   auto &n2 = graph.addNode();
@@ -154,7 +161,7 @@ TEST_CASE("Clear all edges from node", "[DirectedGraph]") {
 }
 
 TEST_CASE("Remove non-existent node/edge", "[DirectedGraph]") {
-  GraphType graph;
+  TestGraph graph;
   auto &n0 = graph.addNode();
   auto &n1 = graph.addNode();
   auto otherNode = TestNode{};
@@ -163,7 +170,7 @@ TEST_CASE("Remove non-existent node/edge", "[DirectedGraph]") {
 }
 
 TEST_CASE("getOrAddEdge reuses the existing edge", "[DirectedGraph]") {
-  GraphType graph;
+  TestGraph graph;
   auto &n0 = graph.addNode();
   auto &n1 = graph.addNode();
   auto &e1 = graph.getOrAddEdge(n0, n1);
@@ -175,7 +182,7 @@ TEST_CASE("getOrAddEdge reuses the existing edge", "[DirectedGraph]") {
 }
 
 TEST_CASE("Remove edge from node with multiple edges", "[DirectedGraph]") {
-  GraphType graph;
+  TestGraph graph;
   auto &n0 = graph.addNode();
   auto &n1 = graph.addNode();
   auto &n2 = graph.addNode();
@@ -188,7 +195,7 @@ TEST_CASE("Remove edge from node with multiple edges", "[DirectedGraph]") {
 }
 
 TEST_CASE("Remove all nodes from graph", "[DirectedGraph]") {
-  GraphType graph;
+  TestGraph graph;
   auto &n0 = graph.addNode();
   auto &n1 = graph.addNode();
   auto &n2 = graph.addNode();
@@ -202,7 +209,7 @@ TEST_CASE("Remove all nodes from graph", "[DirectedGraph]") {
 }
 
 TEST_CASE("Get edges to a node", "[DirectedGraph]") {
-  GraphType graph;
+  TestGraph graph;
   auto &n0 = graph.addNode();
   auto &n1 = graph.addNode();
   auto &n2 = graph.addNode();
@@ -220,7 +227,7 @@ TEST_CASE("Get edges to a node", "[DirectedGraph]") {
 }
 
 TEST_CASE("Graph with no edges", "[DirectedGraph]") {
-  GraphType graph;
+  TestGraph graph;
   for (int i = 0; i < 5; ++i) {
     graph.addNode();
   }
@@ -232,7 +239,7 @@ TEST_CASE("Graph with no edges", "[DirectedGraph]") {
 }
 
 TEST_CASE("Self-loop removal", "[DirectedGraph]") {
-  GraphType graph;
+  TestGraph graph;
   auto &n0 = graph.addNode();
   graph.addEdge(n0, n0);
   CHECK(graph.removeEdge(n0, n0));
@@ -245,7 +252,7 @@ TEST_CASE("Self-loop removal", "[DirectedGraph]") {
 // outEdgeIndex when no entry exists yet.
 TEST_CASE("getOrAddEdge after addEdge returns the first edge",
           "[DirectedGraph]") {
-  GraphType graph;
+  TestGraph graph;
   auto &n0 = graph.addNode();
   auto &n1 = graph.addNode();
   auto &first = n0.addEdge(n1);
@@ -261,7 +268,7 @@ TEST_CASE("getOrAddEdge after addEdge returns the first edge",
 // leaving the index pointing at the first edge.
 TEST_CASE("addEdge after getOrAddEdge keeps index on the original",
           "[DirectedGraph]") {
-  GraphType graph;
+  TestGraph graph;
   auto &n0 = graph.addNode();
   auto &n1 = graph.addNode();
   auto &original = n0.getOrAddEdge(n1);
@@ -279,7 +286,7 @@ TEST_CASE("addEdge after getOrAddEdge keeps index on the original",
 // instead of creating a new edge.
 TEST_CASE("removeEdge re-points index when a parallel edge survives",
           "[DirectedGraph]") {
-  GraphType graph;
+  TestGraph graph;
   auto &n0 = graph.addNode();
   auto &n1 = graph.addNode();
   auto &first = n0.getOrAddEdge(n1);
@@ -302,7 +309,7 @@ TEST_CASE("removeEdge re-points index when a parallel edge survives",
 // bookkeeping on both sides.
 TEST_CASE("removeEdge drops index entry when last edge to target removed",
           "[DirectedGraph]") {
-  GraphType graph;
+  TestGraph graph;
   auto &n0 = graph.addNode();
   auto &n1 = graph.addNode();
   n0.getOrAddEdge(n1);
@@ -320,7 +327,7 @@ TEST_CASE("removeEdge drops index entry when last edge to target removed",
 // clearAllEdges must also reset the outEdgeIndex so subsequent
 // getOrAddEdge calls don't reuse a stale entry.
 TEST_CASE("clearAllEdges resets the out-edge index", "[DirectedGraph]") {
-  GraphType graph;
+  TestGraph graph;
   auto &n0 = graph.addNode();
   auto &n1 = graph.addNode();
   auto &n2 = graph.addNode();
@@ -346,7 +353,7 @@ TEST_CASE("clearAllEdges resets the out-edge index", "[DirectedGraph]") {
 // and would visibly stall (>1s) without it.
 TEST_CASE("High fan-out getOrAddEdge stays linear", "[DirectedGraph]") {
   constexpr size_t kFanOut = 20'000;
-  GraphType graph;
+  TestGraph graph;
   auto &source = graph.addNode();
   std::vector<TestNode *> targets;
   targets.reserve(kFanOut);
@@ -368,7 +375,7 @@ TEST_CASE("removeOutEdgesIf keeps in-edges and the index consistent",
           "[DirectedGraph]") {
   // Fan out past outEdgeIndexThreshold so the indexed path is exercised.
   constexpr size_t kFanOut = 32;
-  GraphType graph;
+  TestGraph graph;
   auto &source = graph.addNode();
   std::vector<TestNode *> targets;
   for (size_t i = 0; i < kFanOut; ++i) {
@@ -403,7 +410,7 @@ TEST_CASE("removeOutEdgesIf keeps in-edges and the index consistent",
 // A regression shows up as a hang rather than a failed assertion.
 TEST_CASE("Reciprocal edge insertion does not deadlock", "[DirectedGraph]") {
   constexpr size_t kPairs = 20'000;
-  GraphType graph;
+  TestGraph graph;
   std::vector<std::pair<TestNode *, TestNode *>> pairs;
   pairs.reserve(kPairs);
   for (size_t i = 0; i < kPairs; ++i) {

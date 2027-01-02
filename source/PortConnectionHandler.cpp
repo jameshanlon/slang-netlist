@@ -263,7 +263,7 @@ void PortConnectionHandler::materializePortNodes(
     for (auto seg : segments) {
       auto &node = builder.getNodeFactory().createPort(symbol, seg);
       if (driver->isInputPort()) {
-        builder.addPlaceholderDriver(valueSymbol, seg, &node);
+        driverRecorder.addPlaceholder(valueSymbol, seg, &node);
       }
     }
   }
@@ -368,7 +368,7 @@ void PortConnectionHandler::handlePortConnectionLegacy(
         // FIXME: *Merge* the driver — there is currently no way to
         // tell what bounds the LSP occupies within the port type and
         // to drive appropriately.
-        builder.mergeDrivers(symbol, driverBounds, {DriverInfo(node, &lsp)});
+        driverRecorder.merge(symbol, driverBounds, {DriverInfo(node, &lsp)});
         builder.hookupOutputPort(symbol, driverBounds,
                                  {DriverInfo(node, nullptr)});
       } else {
@@ -455,7 +455,7 @@ void PortConnectionHandler::drivePortSegment(AlignedSegment const &seg,
     case SegmentAccess::Kind::Value:
       for (auto const &write : seg.writes) {
         if (isOutput) {
-          builder.mergeDrivers(*read.symbol, read.bounds,
+          driverRecorder.merge(*read.symbol, read.bounds,
                                {DriverInfo(write.portNode, read.expr)});
           builder.hookupOutputPort(*read.symbol, read.bounds,
                                    {DriverInfo(write.portNode, nullptr)});

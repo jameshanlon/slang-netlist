@@ -46,6 +46,13 @@ public:
 private:
   friend class NetlistGraph;
 
+  void annotate(SymbolReference const *symbol, DriverBitRange bounds,
+                ast::EdgeKind edgeKind) {
+    this->symbol = symbol;
+    this->bounds = bounds;
+    this->edgeKind = edgeKind;
+  }
+
   ast::EdgeKind edgeKind{ast::EdgeKind::None};
   SymbolReference const *symbol{nullptr};
   DriverBitRange bounds;

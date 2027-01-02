@@ -3,17 +3,21 @@
 #include "BitAlignment.hpp"
 #include "CutRegistry.hpp"
 
-#include "slang/analysis/AnalysisManager.h"
 #include "slang/ast/EvalContext.h"
 #include "slang/ast/Expression.h"
 #include "slang/ast/Symbol.h"
 #include "slang/ast/symbols/InstanceSymbols.h"
 #include "slang/ast/symbols/PortSymbols.h"
 
+namespace slang::analysis {
+class AnalysisManager;
+} // namespace slang::analysis
+
 namespace slang::netlist {
 
 class CanonicalBodyResolver;
 class DeferredLookups;
+class DriverRecorder;
 class NetlistBuilder;
 
 /// Handles port-connection wiring for the NetlistBuilder. Owns the
@@ -21,17 +25,17 @@ class NetlistBuilder;
 /// allocator and the cut registry that propagates concat-shaped
 /// actuals' bit boundaries down to the formal ports' internal symbols.
 ///
-/// All graph mutation (node creation, edge insertion, driver merging)
-/// is delegated back to the builder.
+/// Node creation and edge insertion are delegated back to the builder.
 class PortConnectionHandler {
 public:
   PortConnectionHandler(NetlistBuilder &builder, ast::Compilation &compilation,
                         analysis::AnalysisManager &analysisManager,
                         CanonicalBodyResolver &canonicalResolver,
-                        DeferredLookups const &lookups)
+                        DeferredLookups const &lookups,
+                        DriverRecorder &driverRecorder)
       : builder(builder), compilation(compilation),
         analysisManager(analysisManager), canonicalResolver(canonicalResolver),
-        lookups(lookups) {}
+        lookups(lookups), driverRecorder(driverRecorder) {}
 
   /// Create port nodes for @p symbol, splitting per registered cuts
   /// when `propCutsAcrossPorts` is enabled.
@@ -78,6 +82,7 @@ private:
   analysis::AnalysisManager &analysisManager;
   CanonicalBodyResolver &canonicalResolver;
   DeferredLookups const &lookups;
+  DriverRecorder &driverRecorder;
 
   /// Allocator reused across BitSliceList::build() invocations on the
   /// port-connection path.

@@ -249,10 +249,6 @@ public:
       -> BlackBoxCoverage;
 
 private:
-  // Edges are added only through addDependency and replayEdge.
-  using DirectedGraph::addEdge;
-  using DirectedGraph::getOrAddEdge;
-
   BuildProfile buildProfile;
   std::vector<std::string> blackBoxPaths;
   mutable bool indexBuilt = false;

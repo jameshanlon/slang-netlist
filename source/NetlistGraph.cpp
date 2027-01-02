@@ -76,11 +76,7 @@ auto NetlistGraph::addDependency(NetlistNode &source, NetlistNode &target,
         edge.bounds = edge.bounds.unionWith(bounds);
         return true;
       },
-      [&](NetlistEdge &edge) {
-        edge.symbol = symbol;
-        edge.bounds = bounds;
-        edge.edgeKind = edgeKind;
-      });
+      [&](NetlistEdge &edge) { edge.annotate(symbol, bounds, edgeKind); });
 }
 
 auto NetlistGraph::replayEdge(NetlistNode &source, NetlistNode &target,
@@ -88,9 +84,7 @@ auto NetlistGraph::replayEdge(NetlistNode &source, NetlistNode &target,
                               DriverBitRange bounds, ast::EdgeKind edgeKind,
                               bool disabled) -> NetlistEdge & {
   auto &edge = source.addEdge(target);
-  edge.symbol = symbol;
-  edge.bounds = bounds;
-  edge.edgeKind = edgeKind;
+  edge.annotate(symbol, bounds, edgeKind);
   edge.disabled = disabled;
   return edge;
 }

@@ -4,39 +4,7 @@
 
 #include "NetlistBuilder.hpp"
 
-#include "slang/ast/symbols/InstanceSymbols.h"
-#include "slang/ast/symbols/MemberSymbols.h"
-
 namespace slang::netlist {
-
-void BuildPipeline::deferBlock(ast::Symbol const &symbol, bool isProcedural) {
-  deferredBlocks.push_back(
-      {&symbol, isProcedural ? DeferredBlock::Kind::Procedural
-                             : DeferredBlock::Kind::ContinuousAssign});
-}
-
-void BuildPipeline::deferNetInitializer(ast::NetSymbol const &symbol,
-                                        ast::Expression const &assignment) {
-  deferredBlocks.push_back(
-      {&symbol, DeferredBlock::Kind::NetInitializer, &assignment});
-}
-
-void BuildPipeline::runBlock(DeferredBlock const &block) {
-  switch (block.kind) {
-  case DeferredBlock::Kind::Procedural:
-    builder.handleProceduralBlock(
-        block.symbol->as<ast::ProceduralBlockSymbol>());
-    break;
-  case DeferredBlock::Kind::ContinuousAssign:
-    builder.handleContinuousAssign(
-        block.symbol->as<ast::ContinuousAssignSymbol>());
-    break;
-  case DeferredBlock::Kind::NetInitializer:
-    builder.handleNetInitializer(block.symbol->as<ast::NetSymbol>(),
-                                 *block.assignment);
-    break;
-  }
-}
 
 void BuildPipeline::runPhase1(ast::Symbol const &root) {
   using Clock = std::chrono::steady_clock;
@@ -57,7 +25,11 @@ void BuildPipeline::run(ast::Symbol const &root) {
   runPhase1(root);
   barrier.runTasks(
       deferredBlocks.size(),
-      [this](size_t index) { runBlock(deferredBlocks[index]); }, profile);
+      [this](size_t index) {
+        auto const &block = deferredBlocks[index];
+        runBlock(*block.symbol, block.assignment);
+      },
+      profile);
   deferredBlocks.clear();
 }
 

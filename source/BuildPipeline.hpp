@@ -1,12 +1,12 @@
 #pragma once
 
+#include <functional>
 #include <vector>
 
 #include "netlist/BuildProfile.hpp"
 
 #include "slang/ast/Expression.h"
 #include "slang/ast/Symbol.h"
-#include "slang/ast/symbols/VariableSymbols.h"
 
 namespace slang::netlist {
 
@@ -23,15 +23,20 @@ class PhaseBarrier;
 ///   5. Merge parallel edges carrying contiguous ranges.
 ///
 /// Phases 2 to 4 run through the builder's PhaseBarrier, which only the
-/// pipeline is given in full. The pipeline owns
-/// the deferred-block list, the collecting-phase flag and the
-/// BuildProfile, so the builder itself stays focused on graph mutation and
-/// AST visitation.
+/// pipeline is given in full. The pipeline owns the deferred-block list,
+/// the collecting-phase flag and the BuildProfile, so the builder itself
+/// stays focused on graph mutation and AST visitation.
 class BuildPipeline {
 public:
+  /// Runs the DFA for a deferred block, given the synthesised assignment
+  /// for a net declaration assignment and nullptr otherwise.
+  using BlockRunner =
+      std::function<void(ast::Symbol const &, ast::Expression const *)>;
+
   BuildPipeline(NetlistBuilder &builder, NetlistGraph &graph,
-                PhaseBarrier &barrier)
-      : builder(builder), graph(graph), barrier(barrier) {}
+                PhaseBarrier &barrier, BlockRunner runBlock)
+      : builder(builder), graph(graph), barrier(barrier),
+        runBlock(std::move(runBlock)) {}
 
   /// Run phases 1-3.
   void run(ast::Symbol const &root);
@@ -46,33 +51,26 @@ public:
   /// the collecting phase, before deferring.
   auto isCollecting() const -> bool { return collectingPhase; }
 
-  /// Append a deferred block to the work list. Called from the
-  /// builder's collecting-phase visitors.
-  void deferBlock(ast::Symbol const &symbol, bool isProcedural);
-
-  /// Append a net declaration assignment to the work list, along with
-  /// the assignment expression synthesised for it.
-  void deferNetInitializer(ast::NetSymbol const &symbol,
-                           ast::Expression const &assignment);
+  /// Append a block to the work list, with the assignment synthesised for
+  /// a net declaration assignment. Called from the builder's
+  /// collecting-phase visitors.
+  void deferBlock(ast::Symbol const &symbol,
+                  ast::Expression const *assignment = nullptr) {
+    deferredBlocks.push_back({&symbol, assignment});
+  }
 
 private:
   struct DeferredBlock {
-    enum class Kind { Procedural, ContinuousAssign, NetInitializer };
-
     ast::Symbol const *symbol;
-    Kind kind;
-    /// The synthesised assignment, for Kind::NetInitializer only.
-    ast::Expression const *assignment = nullptr;
+    ast::Expression const *assignment;
   };
-
-  /// Dispatch one deferred block to its DFA entry point.
-  void runBlock(DeferredBlock const &block);
 
   void runPhase1(ast::Symbol const &root);
 
   NetlistBuilder &builder;
   NetlistGraph &graph;
   PhaseBarrier &barrier;
+  BlockRunner runBlock;
   std::vector<DeferredBlock> deferredBlocks;
   BuildProfile profile;
   bool collectingPhase = false;

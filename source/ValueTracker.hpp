@@ -2,6 +2,8 @@
 
 #include "DriverMap.hpp"
 
+#include "netlist/NetlistNode.hpp"
+
 #include "slang/ast/symbols/ValueSymbol.h"
 #include "slang/util/ConcurrentMap.h"
 
@@ -43,6 +45,34 @@ public:
       pair.second->drivers.resolveRead(bounds, onDriven, [](DriverBitRange) {});
     });
   }
+};
+
+/// Records drivers in a ValueTracker for the code that wires up ports and
+/// declarations, which may only add to the drivers of a range or stand in
+/// for its storage.
+class DriverRecorder {
+public:
+  explicit DriverRecorder(ValueTracker &drivers) : drivers(drivers) {}
+
+  /// Record @p node as the declaration-level stand-in driver for a bit
+  /// range, used where a node represents the storage itself rather than a
+  /// write to it. Registered before any procedural block runs, and
+  /// displaced by a State node if one later covers the range.
+  void addPlaceholder(ast::ValueSymbol const &symbol, DriverBitRange bounds,
+                      NetlistNode *node) {
+    node->placeholder = true;
+    drivers.addDrivers(symbol, bounds, {DriverInfo(node, nullptr)},
+                       DriverUpdate::Replace);
+  }
+
+  /// Merge @p driverList into the drivers of a bit range of @p symbol.
+  void merge(ast::ValueSymbol const &symbol, DriverBitRange bounds,
+             DriverList const &driverList) {
+    drivers.addDrivers(symbol, bounds, driverList, DriverUpdate::Merge);
+  }
+
+private:
+  ValueTracker &drivers;
 };
 
 } // namespace slang::netlist

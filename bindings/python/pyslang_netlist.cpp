@@ -386,12 +386,12 @@ NB_MODULE(pyslang_netlist, m) {
       .def(nb::init<netlist::NetlistNode &, netlist::NetlistNode &>())
       .def_prop_ro("symbol_name",
                    [](const netlist::NetlistEdge &self) {
-                     return self.getSymbol() != nullptr ? self.getSymbol()->name
-                                                        : std::string{};
+                     return self.hasSymbol() ? self.getSymbol()->name
+                                             : std::string{};
                    })
       .def_prop_ro("symbol_path",
                    [](const netlist::NetlistEdge &self) {
-                     return self.getSymbol() != nullptr
+                     return self.hasSymbol()
                                 ? self.getSymbol()->hierarchicalPath
                                 : std::string{};
                    })

@@ -259,9 +259,8 @@ auto NetlistSerializer::serialize(NetlistGraph const &graph) -> std::string {
       edgeJson["source"] = edge.getSourceNode().ID;
       edgeJson["target"] = edge.getTargetNode().ID;
       edgeJson["edgeKind"] = edgeKindToString(edge.getEdgeKind());
-      edgeJson["symbol"] = edge.getSymbol() != nullptr
-                               ? symbolToJson(*edge.getSymbol())
-                               : json::object();
+      edgeJson["symbol"] =
+          edge.hasSymbol() ? symbolToJson(*edge.getSymbol()) : json::object();
       edgeJson["bounds"] = {edge.getBounds().lower(), edge.getBounds().upper()};
       edgeJson["disabled"] = edge.isDisabled();
       edgesJson.push_back(std::move(edgeJson));

@@ -136,13 +136,8 @@ public:
   }
 
 private:
+  // Adds the edges, choosing when one may be reused.
   friend class NetlistGraph;
-
-  // Edges are added only through NetlistGraph, which keeps the edge set
-  // canonical.
-  using Node::addEdge;
-  using Node::getOrAddEdge;
-  using Node::reuseOrAddEdge;
 
   static std::atomic<size_t> nextID;
 };

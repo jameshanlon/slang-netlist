@@ -59,6 +59,9 @@ class NetlistBuilder
   // them.
   ValueTracker drivers;
 
+  /// Adds placeholder and merged drivers to the tracker.
+  DriverRecorder driverRecorder{drivers};
+
   // Storage for the assignment expressions synthesised for net
   // declaration assignments. Only written during the sequential
   // collecting phase, but read by the parallel DFA tasks afterwards.
@@ -83,11 +86,16 @@ class NetlistBuilder
 
   /// Owns the bit-aligned port-connection state (slice allocator and
   /// cut registry) and dispatches port wiring.
-  PortConnectionHandler portHandler{*this, compilation, analysisManager,
-                                    canonicalResolver, barrier};
+  PortConnectionHandler portHandler{*this,           compilation,
+                                    analysisManager, canonicalResolver,
+                                    barrier,         driverRecorder};
 
   /// Orchestrator for the five build phases.
-  BuildPipeline pipeline{*this, graph, barrier};
+  BuildPipeline pipeline{
+      *this, graph, barrier,
+      [this](ast::Symbol const &symbol, ast::Expression const *assignment) {
+        runDeferredBlock(symbol, assignment);
+      }};
 
   /// Identifies the current build, so thread-local symbol-ref caches can
   /// tell their contents apart from a previous build's. Set on the main
@@ -136,17 +144,6 @@ public:
   void handle(ast::ContinuousAssignSymbol const &symbol);
   void handle(ast::NetSymbol const &symbol);
   void handle(ast::GenerateBlockSymbol const &symbol);
-
-  /// Execute the DFA for a procedural block.
-  void handleProceduralBlock(ast::ProceduralBlockSymbol const &symbol);
-
-  /// Execute the DFA for a continuous assignment.
-  void handleContinuousAssign(ast::ContinuousAssignSymbol const &symbol);
-
-  /// Execute the DFA for a net declaration assignment, using the
-  /// assignment expression synthesised for it in the collecting phase.
-  void handleNetInitializer(ast::NetSymbol const &symbol,
-                            ast::Expression const &assignment);
 
   /// Return a string representation of a driver's LSP.
   static auto getDriverPathName(ast::ValueSymbol const &symbol,
@@ -204,24 +201,6 @@ public:
   void hookupOutputPort(ast::ValueSymbol const &symbol, DriverBitRange bounds,
                         DriverList const &driverList);
 
-  /// Record the declaration-level stand-in driver for a bit range, used
-  /// where a node represents the storage itself rather than a write to it.
-  /// Registered before any procedural block runs, and displaced by a State
-  /// node if one later covers the range.
-  auto addPlaceholderDriver(ast::ValueSymbol const &symbol,
-                            DriverBitRange bounds, NetlistNode *node) -> void {
-    node->placeholder = true;
-    drivers.addDrivers(symbol, bounds, {DriverInfo(node, nullptr)},
-                       DriverUpdate::Replace);
-  }
-
-  /// Merge a list of drivers for the specified symbol and bit range into the
-  /// central driver tracker.
-  auto mergeDrivers(ast::ValueSymbol const &symbol, DriverBitRange bounds,
-                    DriverList const &driverList) -> void {
-    drivers.addDrivers(symbol, bounds, driverList, DriverUpdate::Merge);
-  }
-
 private:
   /// Helper function to visit members of a symbol.
   template <typename T> void visitMembers(const T &symbol) {
@@ -229,6 +208,21 @@ private:
       member.visit(*this);
     }
   }
+
+  /// Execute the DFA for a block deferred by the collecting phase.
+  void runDeferredBlock(ast::Symbol const &symbol,
+                        ast::Expression const *assignment);
+
+  /// Execute the DFA for a procedural block.
+  void handleProceduralBlock(ast::ProceduralBlockSymbol const &symbol);
+
+  /// Execute the DFA for a continuous assignment.
+  void handleContinuousAssign(ast::ContinuousAssignSymbol const &symbol);
+
+  /// Execute the DFA for a net declaration assignment, using the
+  /// assignment expression synthesised for it in the collecting phase.
+  void handleNetInitializer(ast::NetSymbol const &symbol,
+                            ast::Expression const &assignment);
 
   /// Start a new build generation, so that each thread discards any
   /// symbol-ref cache entries left over from an earlier build before

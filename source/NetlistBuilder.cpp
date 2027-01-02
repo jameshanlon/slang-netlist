@@ -349,7 +349,7 @@ void NetlistBuilder::mergeDrivers(DataFlowAnalysis &dfa,
 
         // Combinational block, so just add the interval with the driving
         // node(s).
-        mergeDrivers(*symbol, it.bounds(), driverList);
+        driverRecorder.merge(*symbol, it.bounds(), driverList);
 
         hookupOutputPort(valueSymbol, it.bounds(), driverList);
 
@@ -446,7 +446,7 @@ void NetlistBuilder::handle(ast::VariableSymbol const &symbol) {
           // it as well as whole-range reads.
           auto &node =
               nodeFactory.createVariable(symbol, DriverBitRange(bounds));
-          addPlaceholderDriver(symbol, DriverBitRange(bounds), &node);
+          driverRecorder.addPlaceholder(symbol, DriverBitRange(bounds), &node);
         }
       }
     }
@@ -523,14 +523,14 @@ void NetlistBuilder::handle(ast::ProceduralBlockSymbol const &symbol) {
   // handle() is only called during Phase 1 (the collecting traversal),
   // so always defer — Phase 2 dispatches via handleProceduralBlock().
   SLANG_ASSERT(pipeline.isCollecting());
-  pipeline.deferBlock(symbol, /*isProcedural=*/true);
+  pipeline.deferBlock(symbol);
 }
 
 void NetlistBuilder::handle(ast::ContinuousAssignSymbol const &symbol) {
   // handle() is only called during Phase 1 (the collecting traversal),
   // so always defer — Phase 2 dispatches via handleContinuousAssign().
   SLANG_ASSERT(pipeline.isCollecting());
-  pipeline.deferBlock(symbol, /*isProcedural=*/false);
+  pipeline.deferBlock(symbol);
 }
 
 void NetlistBuilder::handle(ast::NetSymbol const &symbol) {
@@ -556,7 +556,25 @@ void NetlistBuilder::handle(ast::NetSymbol const &symbol) {
       const_cast<ast::Expression &>(*initializer), /*timingControl=*/nullptr,
       initializer->sourceRange);
 
-  pipeline.deferNetInitializer(symbol, assignment);
+  pipeline.deferBlock(symbol, &assignment);
+}
+
+void NetlistBuilder::runDeferredBlock(ast::Symbol const &symbol,
+                                      ast::Expression const *assignment) {
+  switch (symbol.kind) {
+  case ast::SymbolKind::ProceduralBlock:
+    handleProceduralBlock(symbol.as<ast::ProceduralBlockSymbol>());
+    break;
+  case ast::SymbolKind::ContinuousAssign:
+    handleContinuousAssign(symbol.as<ast::ContinuousAssignSymbol>());
+    break;
+  case ast::SymbolKind::Net:
+    SLANG_ASSERT(assignment != nullptr);
+    handleNetInitializer(symbol.as<ast::NetSymbol>(), *assignment);
+    break;
+  default:
+    SLANG_UNREACHABLE;
+  }
 }
 
 void NetlistBuilder::handleProceduralBlock(
