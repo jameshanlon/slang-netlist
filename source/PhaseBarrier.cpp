@@ -83,10 +83,10 @@ private:
 
 } // namespace
 
-void PhaseBarrier::deferRvalue(ast::ValueSymbol const &symbol,
-                               ast::Expression const &lsp,
-                               DriverBitRange bounds, NetlistNode *node,
-                               ast::EdgeKind edgeKind) {
+void DeferredLookups::deferRvalue(ast::ValueSymbol const &symbol,
+                                  ast::Expression const &lsp,
+                                  DriverBitRange bounds, NetlistNode *node,
+                                  ast::EdgeKind edgeKind) {
   if (node == nullptr) {
     // A read with no consumer can never produce an edge.
     DEBUG_PRINT("Pending R-value {}{} has no node\n", symbol.name,
@@ -96,10 +96,10 @@ void PhaseBarrier::deferRvalue(ast::ValueSymbol const &symbol,
   currentBuffer().rvalues.emplace_back(&symbol, &lsp, bounds, node, edgeKind);
 }
 
-void PhaseBarrier::deferVariableHookup(NetlistNode &driver,
-                                       ast::Symbol const &variable,
-                                       DriverBitRange bounds,
-                                       SymbolReference const *edgeSymbol) {
+void DeferredLookups::deferVariableHookup(NetlistNode &driver,
+                                          ast::Symbol const &variable,
+                                          DriverBitRange bounds,
+                                          SymbolReference const *edgeSymbol) {
   currentBuffer().hookups.push_back({.driver = &driver,
                                      .variable = &variable,
                                      .bounds = bounds,
@@ -112,8 +112,9 @@ PhaseBarrier::PhaseBarrier(NetlistGraph &graph, ValueTracker const &drivers,
     : graph(graph), drivers(drivers), options(options),
       toSymbolRef(std::move(toSymbolRef)) {}
 
-void PhaseBarrier::addVariableNode(ast::Symbol const &symbol,
-                                   DriverBitRange bounds, NetlistNode &node) {
+void DeferredLookups::addVariableNode(ast::Symbol const &symbol,
+                                      DriverBitRange bounds,
+                                      NetlistNode &node) {
   // Ports are looked up eagerly, which is only safe if none are added once
   // the blocks start running.
   SLANG_ASSERT(symbol.kind != ast::SymbolKind::Port || !tasksStarted);
@@ -127,12 +128,12 @@ auto PhaseBarrier::threadPool() -> BS::thread_pool<> & {
   return *pool;
 }
 
-auto PhaseBarrier::taskBufferSlot() -> TaskBuffer *& {
+auto DeferredLookups::taskBufferSlot() -> TaskBuffer *& {
   thread_local TaskBuffer *buffer = nullptr;
   return buffer;
 }
 
-auto PhaseBarrier::currentBuffer() -> TaskBuffer & {
+auto DeferredLookups::currentBuffer() -> TaskBuffer & {
   auto *buffer = taskBufferSlot();
   return buffer != nullptr ? *buffer : shared;
 }

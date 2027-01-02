@@ -228,12 +228,12 @@ void PortConnectionHandler::materializePortNodes(
   // redirect lookups for non-canonical bodies to their canonical
   // counterpart so getDrivers returns the right set.
   auto const &driverQuerySymbol =
-      builder.canonicalResolver.getCanonicalValueSymbol(valueSymbol);
-  auto drivers = builder.analysisManager.getDrivers(driverQuerySymbol);
+      canonicalResolver.getCanonicalValueSymbol(valueSymbol);
+  auto drivers = analysisManager.getDrivers(driverQuerySymbol);
 
   // No hints (or feature off) ⇒ one node per driver.
   std::vector<uint64_t> const *hints = nullptr;
-  if (builder.options.propCutsAcrossPorts) {
+  if (builder.getOptions().propCutsAcrossPorts) {
     hints = cutRegistry.cutsFor(valueSymbol);
   }
 
@@ -261,7 +261,7 @@ void PortConnectionHandler::materializePortNodes(
                                         static_cast<int32_t>(hi - 1)});
     }
     for (auto seg : segments) {
-      auto &node = builder.nodeFactory.createPort(symbol, seg);
+      auto &node = builder.getNodeFactory().createPort(symbol, seg);
       if (driver->isInputPort()) {
         builder.addPlaceholderDriver(valueSymbol, seg, &node);
       }
@@ -327,7 +327,7 @@ void PortConnectionHandler::handlePortConnection(
   // A zero-width port yields no segments, so it records nothing.
   auto alignment = alignBits(
       port.getType(), [&] { return buildPortSliceList(port); }, *expr, evalCtx,
-      sliceAllocator, {.enabled = builder.options.resolveAssignBits});
+      sliceAllocator, {.enabled = builder.getOptions().resolveAssignBits});
   if (alignment.isFallback()) {
     handlePortConnectionLegacy(port, *expr, isOutput, evalCtx);
     return;
@@ -341,7 +341,7 @@ void PortConnectionHandler::handlePortConnection(
 void PortConnectionHandler::handlePortConnectionLegacy(
     ast::PortSymbol const &port, ast::Expression const &expr, bool isOutput,
     ast::EvalContext &evalCtx) {
-  auto portNodes = builder.barrier.lookupPort(port);
+  auto portNodes = lookups.lookupPort(port);
   DEBUG_PRINT("Port {} has {} nodes\n", port.name, portNodes.size());
 
   // Visit all LSPs in the connection expression.
@@ -359,7 +359,7 @@ void PortConnectionHandler::handlePortConnectionLegacy(
     DEBUG_PRINT("Resolved LSP in port connection expression: {} {} "
                 "bounds={}, loc={}\n",
                 toString(symbol.kind), symbol.name, toString(path.lspBounds),
-                Utilities::locationStr(builder.compilation, symbol.location));
+                Utilities::locationStr(compilation, symbol.location));
 
     for (auto *node : portNodes) {
       auto driverBounds = DriverBitRange(path.lspBounds);
@@ -390,7 +390,7 @@ auto PortConnectionHandler::buildPortSliceList(ast::PortSymbol const &symbol)
   // contain it. Segments with no covering node are left as an Opaque slice
   // referencing a dummy expression — but in practice `handle(PortSymbol)`
   // always registers nodes for the full port type, so such gaps don't occur.
-  auto nodes = builder.barrier.lookupPort(symbol);
+  auto nodes = lookups.lookupPort(symbol);
 
   uint64_t fullWidth = symbol.getType().getSelectableWidth();
 
@@ -490,7 +490,7 @@ void PortConnectionHandler::drivePortSegment(AlignedSegment const &seg,
       if (isOutput) {
         break;
       }
-      auto &constNode = builder.nodeFactory.createSegmentConstant(
+      auto &constNode = builder.getNodeFactory().createSegmentConstant(
           read, seg.width(), TextLocation{});
       for (auto const &write : seg.writes) {
         builder.addDependency(constNode, *write.portNode);

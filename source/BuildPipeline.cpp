@@ -41,11 +41,6 @@ void BuildPipeline::runBlock(DeferredBlock const &block) {
 void BuildPipeline::runPhase1(ast::Symbol const &root) {
   using Clock = std::chrono::steady_clock;
 
-  // Entries cached by a prior build() key on Symbol addresses that a
-  // since-destroyed Compilation may have released, so tag this build with
-  // a fresh generation and let each thread drop its stale entries lazily.
-  builder.beginBuildGeneration();
-
   auto t0 = Clock::now();
   collectingPhase = true;
   root.visit(builder);
@@ -55,12 +50,12 @@ void BuildPipeline::runPhase1(ast::Symbol const &root) {
   profile.phase1_collectSeconds =
       std::chrono::duration<double>(t1 - t0).count();
   profile.deferredBlockCount = deferredBlocks.size();
-  profile.numThreads = builder.options.numThreads;
+  profile.numThreads = builder.getOptions().numThreads;
 }
 
 void BuildPipeline::run(ast::Symbol const &root) {
   runPhase1(root);
-  builder.barrier.runTasks(
+  barrier.runTasks(
       deferredBlocks.size(),
       [this](size_t index) { runBlock(deferredBlocks[index]); }, profile);
   deferredBlocks.clear();
@@ -68,10 +63,10 @@ void BuildPipeline::run(ast::Symbol const &root) {
 
 void BuildPipeline::finalize() {
   using Clock = std::chrono::steady_clock;
-  builder.barrier.resolve(profile);
+  barrier.resolve(profile);
 
   auto t1 = Clock::now();
-  builder.graph.mergeParallelEdges();
+  graph.mergeParallelEdges();
   profile.phase5_mergeEdgesSeconds =
       std::chrono::duration<double>(Clock::now() - t1).count();
 }

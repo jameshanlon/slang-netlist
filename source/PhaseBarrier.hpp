@@ -19,29 +19,16 @@
 
 namespace slang::netlist {
 
-/// Separates the parallel Phase 2 of the build from the lookups that must
-/// wait until it has finished.
+/// The part of the PhaseBarrier that code running in any phase may use.
 ///
 /// Phase 2 creates nodes, such as a `State` per register, that other
 /// blocks may need to find. A lookup made while blocks are still running
 /// would see whichever of those nodes happened to exist yet, so Phase 2
-/// code can only queue lookups, and they are resolved into edges by
-/// `resolve` once every block has finished. The table of variable nodes
-/// lives here so that only nodes Phase 2 never creates, the ports, can be
-/// looked up before then.
-///
-/// The barrier also runs the Phase 2 tasks, giving each its own buffer for
-/// queued work to avoid contention, and decides whether each phase uses
-/// the thread pool.
-class PhaseBarrier {
+/// code can only queue lookups here, and the PhaseBarrier resolves them
+/// into edges once every block has finished. Only nodes Phase 2 never
+/// creates, the ports, can be looked up before then.
+class DeferredLookups {
 public:
-  /// Maps a symbol to its interned reference in the graph.
-  using SymbolRefFn =
-      std::function<SymbolReference const *(ast::Symbol const &)>;
-
-  PhaseBarrier(NetlistGraph &graph, ValueTracker const &drivers,
-               BuilderOptions const &options, SymbolRefFn toSymbolRef);
-
   /// Queue a read of @p symbol over @p bounds by @p node, to be resolved
   /// into an edge from each driver of the range. @p edgeKind is stamped on
   /// the resulting edges; it is `None` for ordinary reads and the event's
@@ -82,6 +69,52 @@ public:
     return variables.lookup(port);
   }
 
+protected:
+  DeferredLookups() = default;
+  DeferredLookups(DeferredLookups const &) = delete;
+  auto operator=(DeferredLookups const &) -> DeferredLookups & = delete;
+  ~DeferredLookups() = default;
+
+  /// Work deferred by one Phase 2 task.
+  struct TaskBuffer {
+    std::vector<PendingRvalue> rvalues;
+    std::vector<PendingVariableHookup> hookups;
+  };
+
+  /// The calling thread's buffer while it runs a task on the thread pool,
+  /// and nullptr otherwise.
+  static auto taskBufferSlot() -> TaskBuffer *&;
+
+  /// The nodes standing for ranges of each variable.
+  VariableTracker variables;
+
+  /// Work deferred outside a task, and every task's work once drained.
+  TaskBuffer shared;
+
+  /// Set once Phase 2 starts.
+  bool tasksStarted = false;
+
+private:
+  /// The buffer that work deferred on the calling thread goes to.
+  auto currentBuffer() -> TaskBuffer &;
+};
+
+/// Separates the parallel Phase 2 of the build from the lookups that must
+/// wait until it has finished.
+///
+/// The barrier runs the Phase 2 tasks, giving each its own buffer for the
+/// work it defers to avoid contention, resolves that work into edges in
+/// Phase 4, and decides whether each phase uses the thread pool. Code that
+/// runs inside a phase is given only the DeferredLookups base.
+class PhaseBarrier : public DeferredLookups {
+public:
+  /// Maps a symbol to its interned reference in the graph.
+  using SymbolRefFn =
+      std::function<SymbolReference const *(ast::Symbol const &)>;
+
+  PhaseBarrier(NetlistGraph &graph, ValueTracker const &drivers,
+               BuilderOptions const &options, SymbolRefFn toSymbolRef);
+
   /// Run Phase 2: call @p task once for each index below @p count, on the
   /// thread pool when the build is parallel, then gather the work they
   /// deferred. Records the Phase 2 and Phase 3 timings and the per-task
@@ -96,12 +129,6 @@ public:
   void resolve(BuildProfile &profile);
 
 private:
-  /// Work deferred by one Phase 2 task.
-  struct TaskBuffer {
-    std::vector<PendingRvalue> rvalues;
-    std::vector<PendingVariableHookup> hookups;
-  };
-
   /// Wall and CPU time taken by one Phase 2 task.
   struct TaskTime {
     double elapsedSeconds = 0;
@@ -116,13 +143,6 @@ private:
 
   /// The thread pool, created on first use.
   auto threadPool() -> BS::thread_pool<> &;
-
-  /// The calling thread's buffer while it runs a task on the thread pool,
-  /// and nullptr otherwise.
-  static auto taskBufferSlot() -> TaskBuffer *&;
-
-  /// The buffer that work deferred on the calling thread goes to.
-  auto currentBuffer() -> TaskBuffer &;
 
   /// Move each task's buffer into the shared one, releasing it as it goes.
   void drain(std::vector<TaskBuffer> &buffers);
@@ -141,16 +161,7 @@ private:
   BuilderOptions const &options;
   SymbolRefFn toSymbolRef;
 
-  /// The nodes standing for ranges of each variable.
-  VariableTracker variables;
-
-  /// Work deferred outside a task, and every task's work once drained.
-  TaskBuffer shared;
-
   std::unique_ptr<BS::thread_pool<>> pool;
-
-  /// Set once Phase 2 starts.
-  bool tasksStarted = false;
 };
 
 } // namespace slang::netlist

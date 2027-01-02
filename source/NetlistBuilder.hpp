@@ -49,8 +49,6 @@ class NetlistBuilder
     : public ast::ASTVisitor<NetlistBuilder, ast::VisitFlags::Expressions |
                                                  ast::VisitFlags::Canonical> {
 
-  friend class DataFlowAnalysis;
-
   ast::Compilation &compilation;
   analysis::AnalysisManager &analysisManager;
 
@@ -73,32 +71,28 @@ class NetlistBuilder
   /// queries against slang's AnalysisManager redirect correctly.
   CanonicalBodyResolver canonicalResolver;
 
-  /// Allocates netlist nodes and registers them with the graph and
-  /// the variable tracker.
-  NodeFactory nodeFactory{*this};
-
-  /// Owns the bit-aligned port-connection state (slice allocator and
-  /// cut registry) and dispatches port wiring.
-  PortConnectionHandler portHandler{*this};
-
   /// Holds the nodes standing for each variable and the lookups of them
   /// deferred until every block has run.
   PhaseBarrier barrier{graph, drivers, options, [this](ast::Symbol const &sym) {
                          return toSymbolRef(sym);
                        }};
 
-  /// Orchestrator for the four build phases.
-  BuildPipeline pipeline{*this};
+  /// Allocates netlist nodes and registers them with the graph and
+  /// the variable tracker.
+  NodeFactory nodeFactory{*this, graph, barrier};
+
+  /// Owns the bit-aligned port-connection state (slice allocator and
+  /// cut registry) and dispatches port wiring.
+  PortConnectionHandler portHandler{*this, compilation, analysisManager,
+                                    canonicalResolver, barrier};
+
+  /// Orchestrator for the five build phases.
+  BuildPipeline pipeline{*this, graph, barrier};
 
   /// Identifies the current build, so thread-local symbol-ref caches can
   /// tell their contents apart from a previous build's. Set on the main
   /// thread before any worker starts and read by all of them.
   std::atomic<uint64_t> buildGeneration{0};
-
-  friend class NodeFactory;
-  friend class PortConnectionHandler;
-  friend class BuildPipeline;
-  friend class OperationLowering;
 
 public:
   NetlistBuilder(ast::Compilation &compilation,
@@ -143,19 +137,6 @@ public:
   void handle(ast::NetSymbol const &symbol);
   void handle(ast::GenerateBlockSymbol const &symbol);
 
-private:
-  /// Helper function to visit members of a symbol.
-  template <typename T> void visitMembers(const T &symbol) {
-    for (auto &member : symbol.members()) {
-      member.visit(*this);
-    }
-  }
-
-  /// Start a new build generation, so that each thread discards any
-  /// symbol-ref cache entries left over from an earlier build before
-  /// reusing the cache.
-  void beginBuildGeneration();
-
   /// Execute the DFA for a procedural block.
   void handleProceduralBlock(ast::ProceduralBlockSymbol const &symbol);
 
@@ -172,31 +153,17 @@ private:
                                 analysis::ValueDriver const &driver)
       -> std::string;
 
-  /// One signal read by an event list: the signal, the longest static
-  /// prefix expression selecting it, the bit range that prefix covers,
-  /// and the edge kind, which is `None` for an `iff` condition.
-  struct SensitivityEntry {
-    ast::ValueSymbol const *signal;
-    ast::Expression const *lsp;
-    DriverBitRange bounds;
-    ast::EdgeKind edgeKind;
-  };
+  /// The options this build was configured with.
+  auto getOptions() const -> BuilderOptions const & { return options; }
 
-  /// The sensitivity of a procedural block, taken from its event list.
-  struct Sensitivity {
-    /// Whether the block is edge-triggered, so that what it drives is
-    /// registered rather than combinational.
-    bool isSequential{false};
+  /// The factory that creates and registers the graph's nodes.
+  auto getNodeFactory() -> NodeFactory & { return nodeFactory; }
 
-    /// The signals the event list reads: each clock with its edge, and each
-    /// signal an `iff` condition reads with no edge.
-    SmallVector<SensitivityEntry> signals;
-  };
-
-  /// Collect a procedural block's sensitivity. Combinational for a block
-  /// with no timing control or with any unqualified event.
-  static auto collectSensitivity(ast::ProceduralBlockSymbol const &symbol)
-      -> Sensitivity;
+  /// The cut points propagated from port connections, for splitting
+  /// assignments at the same bits.
+  auto getCutRegistry() const -> CutRegistry const & {
+    return portHandler.getCutRegistry();
+  }
 
   /// Add an unannotated dependency between two nodes in the netlist.
   void addDependency(NetlistNode &source, NetlistNode &target) {
@@ -220,26 +187,6 @@ private:
   /// Merge two nodes by creating a new merge node, creating dependencies from
   /// them to the merge and return a reference to the merge node.
   auto merge(NetlistNode &a, NetlistNode &b) -> NetlistNode &;
-
-  struct InterfaceVarBounds {
-    ast::VariableSymbol const &symbol;
-    DriverBitRange bounds;
-  };
-
-  /// Helper method for resolving a modport port symbol LSP to interface
-  /// variables and their bounds.
-  void _resolveInterfaceRef(BumpAllocator &alloc,
-                            std::vector<InterfaceVarBounds> &result,
-                            ast::EvalContext &evalCtx,
-                            ast::ModportPortSymbol const &symbol,
-                            ast::Expression const &prefixExpr);
-
-  /// Given a modport port symbol LSP, return a list of interface symbols and
-  /// their bounds that the value resolves to.
-  auto resolveInterfaceRef(ast::EvalContext &evalCtx,
-                           ast::ModportPortSymbol const &symbol,
-                           ast::Expression const &lsp)
-      -> std::vector<InterfaceVarBounds>;
 
   /// Defer an R-value until every block has contributed its drivers. An
   /// R-value reached via a modport is deferred for each interface variable
@@ -268,6 +215,72 @@ private:
                        DriverUpdate::Replace);
   }
 
+  /// Merge a list of drivers for the specified symbol and bit range into the
+  /// central driver tracker.
+  auto mergeDrivers(ast::ValueSymbol const &symbol, DriverBitRange bounds,
+                    DriverList const &driverList) -> void {
+    drivers.addDrivers(symbol, bounds, driverList, DriverUpdate::Merge);
+  }
+
+private:
+  /// Helper function to visit members of a symbol.
+  template <typename T> void visitMembers(const T &symbol) {
+    for (auto &member : symbol.members()) {
+      member.visit(*this);
+    }
+  }
+
+  /// Start a new build generation, so that each thread discards any
+  /// symbol-ref cache entries left over from an earlier build before
+  /// reusing the cache.
+  void beginBuildGeneration();
+
+  /// One signal read by an event list: the signal, the longest static
+  /// prefix expression selecting it, the bit range that prefix covers,
+  /// and the edge kind, which is `None` for an `iff` condition.
+  struct SensitivityEntry {
+    ast::ValueSymbol const *signal;
+    ast::Expression const *lsp;
+    DriverBitRange bounds;
+    ast::EdgeKind edgeKind;
+  };
+
+  /// The sensitivity of a procedural block, taken from its event list.
+  struct Sensitivity {
+    /// Whether the block is edge-triggered, so that what it drives is
+    /// registered rather than combinational.
+    bool isSequential{false};
+
+    /// The signals the event list reads: each clock with its edge, and each
+    /// signal an `iff` condition reads with no edge.
+    SmallVector<SensitivityEntry> signals;
+  };
+
+  /// Collect a procedural block's sensitivity. Combinational for a block
+  /// with no timing control or with any unqualified event.
+  static auto collectSensitivity(ast::ProceduralBlockSymbol const &symbol)
+      -> Sensitivity;
+
+  struct InterfaceVarBounds {
+    ast::VariableSymbol const &symbol;
+    DriverBitRange bounds;
+  };
+
+  /// Helper method for resolving a modport port symbol LSP to interface
+  /// variables and their bounds.
+  void _resolveInterfaceRef(BumpAllocator &alloc,
+                            std::vector<InterfaceVarBounds> &result,
+                            ast::EvalContext &evalCtx,
+                            ast::ModportPortSymbol const &symbol,
+                            ast::Expression const &prefixExpr);
+
+  /// Given a modport port symbol LSP, return a list of interface symbols and
+  /// their bounds that the value resolves to.
+  auto resolveInterfaceRef(ast::EvalContext &evalCtx,
+                           ast::ModportPortSymbol const &symbol,
+                           ast::Expression const &lsp)
+      -> std::vector<InterfaceVarBounds>;
+
   /// Record a State node as a driver of a bit range, displacing the
   /// declaration placeholder so reads resolve to the flop instead of
   /// bypassing it, while keeping drivers contributed by other blocks.
@@ -275,13 +288,6 @@ private:
                         NetlistNode *node) -> void {
     drivers.addDrivers(symbol, bounds, {DriverInfo(node, nullptr)},
                        DriverUpdate::Supersede);
-  }
-
-  /// Merge a list of drivers for the specified symbol and bit range into the
-  /// central driver tracker.
-  auto mergeDrivers(ast::ValueSymbol const &symbol, DriverBitRange bounds,
-                    DriverList const &driverList) -> void {
-    drivers.addDrivers(symbol, bounds, driverList, DriverUpdate::Merge);
   }
 
   /// Merge procedural drivers into the central tracker. A sequential

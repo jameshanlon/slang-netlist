@@ -82,7 +82,13 @@ auto NetlistBuilder::toSymbolRef(ast::Symbol const &sym) const
   return ref;
 }
 
-void NetlistBuilder::build(const ast::Symbol &root) { pipeline.run(root); }
+void NetlistBuilder::build(const ast::Symbol &root) {
+  // Entries cached by a prior build() key on Symbol addresses that a
+  // since-destroyed Compilation may have released, so tag this build with
+  // a fresh generation and let each thread drop its stale entries lazily.
+  beginBuildGeneration();
+  pipeline.run(root);
+}
 
 void NetlistBuilder::finalize() { pipeline.finalize(); }
 

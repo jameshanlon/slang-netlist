@@ -13,7 +13,9 @@
 
 namespace slang::netlist {
 
+class DeferredLookups;
 class NetlistBuilder;
+class NetlistGraph;
 struct SegmentAccess;
 
 /// Centralizes creation of netlist nodes. Each method allocates the
@@ -24,7 +26,9 @@ struct SegmentAccess;
 /// thread-local-cached helpers (`toTextLocation`, `toSymbolRef`).
 class NodeFactory {
 public:
-  explicit NodeFactory(NetlistBuilder &builder) : builder(builder) {}
+  NodeFactory(NetlistBuilder const &builder, NetlistGraph &graph,
+              DeferredLookups &lookups)
+      : builder(builder), graph(graph), lookups(lookups) {}
 
   /// Create a port node and register it under @p symbol's bounds.
   auto createPort(ast::PortSymbol const &symbol, DriverBitRange bounds)
@@ -64,7 +68,10 @@ public:
   auto createCase(ast::CaseStatement const &stmt) -> NetlistNode &;
 
 private:
-  NetlistBuilder &builder;
+  /// Converts AST symbols and locations for the nodes created.
+  NetlistBuilder const &builder;
+  NetlistGraph &graph;
+  DeferredLookups &lookups;
 };
 
 } // namespace slang::netlist

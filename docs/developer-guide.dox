@@ -233,7 +233,7 @@ registered for the declaration in Phase 1 while leaving drivers
 contributed by other blocks alone (@c DriverUpdate::Supersede).
 
 Work that cannot be made order-independent is deferred instead, through
-@c PhaseBarrier::deferRvalue and @c deferVariableHookup, and accumulates in
+@c DeferredLookups::deferRvalue and @c deferVariableHookup, and accumulates in
 a buffer per task:
 
 - <b>Pending R-values</b>: operands whose full set of drivers is not yet
@@ -243,8 +243,11 @@ a buffer per task:
   creates that node may still be running.
 
 The table of variable nodes is private to the @c PhaseBarrier, which offers
-lookups only of port nodes before Phase 4. Ports are all created in Phase 1, so those lookups are
-safe in any phase; any other lookup in Phase 2 cannot be written.
+lookups only of port nodes before Phase 4. Ports are all created in Phase 1, so
+those lookups are safe in any phase; any other lookup in Phase 2 cannot be
+written. The code that runs inside a phase, such as the node factory and the
+port-connection handler, is handed only the barrier's @c DeferredLookups base,
+so only @c BuildPipeline can run or resolve the phases.
 
 <b>Phase 3: Drain (sequential).</b> After all Phase 2 tasks have completed,
 @c PhaseBarrier::runTasks collects the per-task buffers into one

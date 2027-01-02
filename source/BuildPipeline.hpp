@@ -11,6 +11,8 @@
 namespace slang::netlist {
 
 class NetlistBuilder;
+class NetlistGraph;
+class PhaseBarrier;
 
 /// Orchestrates the five-phase netlist build:
 ///   1. Sequential AST traversal: ports, variables, instance structure;
@@ -20,13 +22,16 @@ class NetlistBuilder;
 ///   4. Resolve the deferred work into edges.
 ///   5. Merge parallel edges carrying contiguous ranges.
 ///
-/// Phases 2 to 4 run through the builder's PhaseBarrier. The pipeline owns
+/// Phases 2 to 4 run through the builder's PhaseBarrier, which only the
+/// pipeline is given in full. The pipeline owns
 /// the deferred-block list, the collecting-phase flag and the
 /// BuildProfile, so the builder itself stays focused on graph mutation and
 /// AST visitation.
 class BuildPipeline {
 public:
-  explicit BuildPipeline(NetlistBuilder &builder) : builder(builder) {}
+  BuildPipeline(NetlistBuilder &builder, NetlistGraph &graph,
+                PhaseBarrier &barrier)
+      : builder(builder), graph(graph), barrier(barrier) {}
 
   /// Run phases 1-3.
   void run(ast::Symbol const &root);
@@ -66,6 +71,8 @@ private:
   void runPhase1(ast::Symbol const &root);
 
   NetlistBuilder &builder;
+  NetlistGraph &graph;
+  PhaseBarrier &barrier;
   std::vector<DeferredBlock> deferredBlocks;
   BuildProfile profile;
   bool collectingPhase = false;

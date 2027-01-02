@@ -175,7 +175,7 @@ void OperationLowering::visitOperand(ast::Expression const &expr) {
     return;
   }
 
-  auto &node = dfa.builder.nodeFactory.createOperation(
+  auto &node = dfa.builder.getNodeFactory().createOperation(
       *kind, expr.type->getBitWidth(), expr.type->isSigned(),
       dfa.builder.toTextLocation(operationLocation(expr)));
 

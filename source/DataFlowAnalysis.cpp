@@ -240,7 +240,7 @@ void DataFlowAnalysis::handle(ast::ProceduralAssignStatement const &stmt) {
 }
 
 void DataFlowAnalysis::visitRvalue(ast::Expression const &expr) {
-  if (builder.options.expandOperations) {
+  if (builder.getOptions().expandOperations) {
     OperationLowering(*this).visitOperand(expr);
   } else {
     visit(expr);
@@ -254,7 +254,7 @@ void DataFlowAnalysis::visitRvalue(ast::Expression const &expr) {
 
 void DataFlowAnalysis::handleAssignmentLegacy(
     ast::AssignmentExpression const &expr) {
-  auto &node = builder.nodeFactory.createAssignment(expr);
+  auto &node = builder.getNodeFactory().createAssignment(expr);
   updateNode(&node, false);
 
   // Read before writing; see handle(AssignmentExpression).
@@ -314,11 +314,11 @@ void DataFlowAnalysis::handle(ast::AssignmentExpression const &expr) {
 
   // Pass the cut registry so LSPs split at cuts propagated from external
   // concats at port boundaries.
-  AlignOptions options{.enabled = builder.options.resolveAssignBits,
-                       .cuts = builder.options.propCutsAcrossPorts
-                                   ? &builder.portHandler.getCutRegistry()
+  AlignOptions options{.enabled = builder.getOptions().resolveAssignBits,
+                       .cuts = builder.getOptions().propCutsAcrossPorts
+                                   ? &builder.getCutRegistry()
                                    : nullptr,
-                       .splitBitwise = !builder.options.expandOperations};
+                       .splitBitwise = !builder.getOptions().expandOperations};
   auto alignment = alignBits(expr.left(), expr.right(), getEvalContext(),
                              sliceAllocator, options);
   if (alignment.isFallback()) {
@@ -339,7 +339,7 @@ void DataFlowAnalysis::handle(ast::AssignmentExpression const &expr) {
     // chaining off the previous segment.
     getState().condition = savedCondition;
 
-    auto &segNode = builder.nodeFactory.createAssignment(expr);
+    auto &segNode = builder.getNodeFactory().createAssignment(expr);
     updateNode(&segNode, false);
     segNodes.push_back(&segNode);
 
@@ -365,7 +365,7 @@ void DataFlowAnalysis::handle(ast::AssignmentExpression const &expr) {
         if (getState().node == nullptr) {
           break;
         }
-        auto &constNode = builder.nodeFactory.createSegmentConstant(
+        auto &constNode = builder.getNodeFactory().createSegmentConstant(
             read, seg.width(),
             builder.toTextLocation(expr.sourceRange.start()));
         builder.addDependency(constNode, *getState().node);
@@ -446,7 +446,7 @@ void DataFlowAnalysis::handle(ast::UnaryExpression const &expr) {
     getState().condition = nullptr;
   }
 
-  auto &node = builder.nodeFactory.createAssignment(expr);
+  auto &node = builder.getNodeFactory().createAssignment(expr);
   updateNode(&node, false);
   visitRvalue(operand);
   // Rejoining a split state replaces it wholesale, so point the flow state
@@ -492,7 +492,7 @@ void DataFlowAnalysis::handle(ast::ConditionalStatement const &stmt) {
     return;
   }
 
-  auto &node = builder.nodeFactory.createConditional(stmt.sourceRange);
+  auto &node = builder.getNodeFactory().createConditional(stmt.sourceRange);
   updateNode(&node, true);
 
   if (!patternBearing) {
@@ -552,7 +552,7 @@ void DataFlowAnalysis::handle(ast::BinaryExpression const &expr) {
 template <typename CondFn, typename TrueFn, typename FalseFn>
 void DataFlowAnalysis::visitGuarded(SourceRange range, CondFn visitCondition,
                                     TrueFn visitTrue, FalseFn visitFalse) {
-  auto &control = builder.nodeFactory.createConditional(range);
+  auto &control = builder.getNodeFactory().createConditional(range);
   auto *enclosing = getState().node;
   auto *enclosingCondition = getState().condition;
 
@@ -701,7 +701,7 @@ void DataFlowAnalysis::handle(ast::ForLoopStatement const &stmt) {
   // The condition decides how many times the body runs, so everything it
   // reads, the loop variables the header set up included, reaches whatever
   // the body drives.
-  auto &node = builder.nodeFactory.createConditional(stmt.sourceRange);
+  auto &node = builder.getNodeFactory().createConditional(stmt.sourceRange);
   updateNode(&node, true);
   visit(*stmt.stopExpr);
   unsplit();
@@ -739,7 +739,7 @@ void DataFlowAnalysis::visitSteps(ast::ForLoopStatement const &stmt) {
 
 void DataFlowAnalysis::handle(ast::CaseStatement const &stmt) {
   DEBUG_PRINT("CaseStatement\n");
-  auto &node = builder.nodeFactory.createCase(stmt);
+  auto &node = builder.getNodeFactory().createCase(stmt);
   updateNode(&node, true);
   visitStmt(stmt);
 }
